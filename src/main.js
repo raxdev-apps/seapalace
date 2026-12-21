@@ -8,7 +8,7 @@ const load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch 
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: play on without saving */ } };
 
 const app = {
-  version: '0.4.1', music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
+  version: '0.5.0', music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
   opts: Object.assign({ sound: true, music: true, hold: true, q: guessQuality() }, load(OPT) || {}),
   bench: null, startBench, sim: null, look: () => eng.lookOut(), unlock, setSpeed, setOpt, newGame, play, onPanel, onModal
 };
@@ -49,7 +49,7 @@ function play(fresh) {
 }
 
 /* what the 3D view needs to know, rebuilt in place every frame (no garbage) */
-const view = { hour: 9, wx: 'sunny', crowd: 0, riders: 0, parked: 0, tables: 0, diners: 0, beach: 0, sails: 0, yacht: false, ferry: true, small: true, pace: 1, moored: 0, spin: false, biz: { workshop: {}, bikes: {}, konoba: {} } };
+const view = { hour: 9, wx: 'sunny', crowd: 0, riders: 0, parked: 0, tables: 0, diners: 0, beach: 0, anchor: 0, tours: 0, pax: false, fish: true, ferry: true, small: true, pace: 1, moored: 0, spin: false, biz: { workshop: {}, bikes: {}, konoba: {} } };
 const CW = { sunny: 1, jugo: 0.6, bura: 0.14, storm: 0.02 }, bell = (h, a, b, e) => Math.max(0, Math.min(1, (h - a) / e, (b - h) / e));
 function fill(frac, ts) {
   const g = app.sim, s = g.s, title = app.mode === 'title' || !!app.bench, h = app.bench ? SCENES[app.bench.i][1] : title ? 18.7 : hourOf(Math.min(0.9999, (s.tick + frac) / TICKS)), wx = app.bench ? SCENES[app.bench.i][2] : title ? 'sunny' : g.weather, m = title ? 3 : g.month;
@@ -60,7 +60,8 @@ function fill(frac, ts) {
   const kl = title ? 3 : s.biz.konoba.lvl, open = kl && !s.prep.konoba; v.tables = open ? [0, 4, 6, 8, 10, 12][kl] : 0;
   v.diners = title ? 12 : open ? Math.min(v.tables * 2, Math.round(g.demand('konoba') / 4 * (bell(h, 17.8, 23.6, 1) + 0.4 * bell(h, 11.8, 14.8, 0.6)))) : 0; if (s.food <= 0 && !title) v.diners = 0;
   v.beach = d * (wx === 'sunny' ? 1 : wx === 'jugo' ? 0.2 : 0) * bell(h, 8.5, 20, 1.6); if (d < 0.3) v.beach = 0;
-  v.sails = wx === 'sunny' ? Math.round(d * 3) : wx === 'jugo' ? Math.round(d * 1.5) : 0; v.moored = Math.min(1, d * 1.1 + 0.04) * (wx === 'storm' ? 0.35 : wx === 'bura' ? 0.6 : 1); v.yacht = title || (d > 0.9 && wx === 'sunny' && s.rep > 3.4); v.ferry = wx === 'sunny' || wx === 'jugo'; v.small = title || !s.prep.riva;
+  const lee = wx === 'storm' ? 0.2 : wx === 'bura' ? 0.45 : wx === 'jugo' ? 0.75 : 1; v.anchor = title ? 0.85 : (d * 0.98 + 0.01) * lee; v.moored = Math.min(1, d * 1.1 + 0.04) * (wx === 'storm' ? 0.35 : wx === 'bura' ? 0.6 : 1);
+  v.tours = title ? 0.9 : (wx === 'sunny' ? d : wx === 'jugo' ? d * 0.4 : 0) * (h > 7.5 && h < 21 ? 1 : 0.3); v.pax = title || (d > 0.45 && (wx === 'sunny' || wx === 'jugo')); v.fish = wx === 'sunny' || wx === 'jugo'; v.ferry = wx === 'sunny' || wx === 'jugo'; v.small = title || !s.prep.riva;
   for (const k in v.biz) { const b = v.biz[k]; b.lvl = title ? Math.max(1, s.biz[k].lvl) : s.biz[k].lvl; b.cond = title ? 100 : s.biz[k].cond; b.stowed = k === 'konoba' ? s.prep.konoba : s.prep.bikes; }
   return v;
 }

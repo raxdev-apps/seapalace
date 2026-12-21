@@ -29,7 +29,7 @@ Never edit `index.html`, `game.js` or `sw.js` by hand. Edit `src/` and build.
 
 Materials: `python3 tools/map/materials.py` downloads Poly Haven textures (CC0) and writes `map/mat/`.
 
-Music: `python3 tools/music/summer.py` (needs gcc and ffmpeg) renders the original score to `map/music/`.
+Music: `python3 tools/music/resort.py` (needs gcc and ffmpeg) renders the original score to `map/music/`.
 
 ## Performance rules
 

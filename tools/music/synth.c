@@ -67,9 +67,19 @@ static void bank(int kind, float midi, float t0, float dur, float vel, float pan
       if (kind == 4 || kind == 5) { br += (rnd() - br) * .12f; v += br * .05f; } if (kind == 7 && t < .02f) v += rnd() * .05f * (1 - t / .02f);
       v *= e * G; L[n0 + i] += v * gl; R[n0 + i] += v * gr; S[n0 + i] += v * send; } }
 }
+/* 8: soft electric piano with stereo tremolo, 9: brushed shaker */
+static void epiano(float midi, float t0, float dur, float vel, float pan) {
+  float f = 440.f * powf(2.f, (midi - 69.f) / 12.f); long n0 = (long)(t0 * SR), len = (long)((dur + .5f) * SR); double a = 0, b = 0, c = 0;
+  for (long i = 0; i < len && n0 + i < N; i++) { float t = i / SR, e = fminf(1, t / .006f) * expf(-t * .75f * powf(f / 262, .4f)); if (t > dur) e *= fmaxf(0, 1 - (t - dur) / .5f);
+    a += f / SR; b += 2 * f / SR; c += 7.02 * f / SR; float bark = .55f * vel * expf(-t * 3.f); float v = sinf(6.2831853f * (float)(a - floor(a)) + bark * sinf(6.2831853f * (float)(b - floor(b)))) + .05f * vel * expf(-t * 9) * sinf(6.2831853f * (float)(c - floor(c)));
+    float w = .16f * sinf(6.2831853f * .9f * (t0 + t)), p = (pan + w + 1) * .7854f; v *= e * vel * .22f; L[n0 + i] += v * cosf(p); R[n0 + i] += v * sinf(p); S[n0 + i] += v * .42f; }
+}
+static void shaker(float t0, float dur, float vel, float pan) {
+  long n0 = (long)(t0 * SR), len = (long)(dur * SR); float h = 0, l = 0; for (long i = 0; i < len && n0 + i < N; i++) { float t = i / SR / dur, x = rnd(); l += (x - l) * .55f; h += (l - h) * .30f; float v = (l - h) * sinf(3.1416f * powf(t, .5f)) * vel * .10f; L[n0 + i] += v * (1 - pan) * .7f; R[n0 + i] += v * (1 + pan) * .7f; S[n0 + i] += v * .25f; }
+}
 int main(int ac, char **av) {
   float secs = atof(av[1]); N = (long)(secs * SR); L = calloc(N, 4); R = calloc(N, 4); S = calloc(N, 4);
-  int in, tr; float m, t, d, v, p; while (scanf("%d %f %f %f %f %f %d", &in, &m, &t, &d, &v, &p, &tr) == 7) { if (in < 3) pluck(in, m, t, d, v, p, tr); else if (in == 3) accordion(m, t, d, v, p); else bank(in, m, t, d, v, p); }
+  int in, tr; float m, t, d, v, p; while (scanf("%d %f %f %f %f %f %d", &in, &m, &t, &d, &v, &p, &tr) == 7) { if (in < 3) pluck(in, m, t, d, v, p, tr); else if (in == 3) accordion(m, t, d, v, p); else if (in == 8) epiano(m, t, d, v, p); else if (in == 9) shaker(t, d, v, p); else bank(in, m, t, d, v, p); }
   /* wooden body: gentle low resonances on everything dry, then an 8-line hall */
   static const int DL[8] = {1423, 1637, 1871, 2053, 2311, 2539, 2803, 3109}; static float buf[8][4096], lp[8]; int w = 0; float hp = 0, hx = 0; float pre[2048] = {0}; int pw = 0;
   float *out = malloc(N * 8);

@@ -21,7 +21,7 @@ export class Bag {
   quad(a, b, c, d, m, color, s = 2, f0 = 1, f1 = 1) {
     col.set(color); const w = a.distanceTo(b) / s, h = a.distanceTo(d) / s;
     const A = a.clone().applyMatrix4(m), B = b.clone().applyMatrix4(m), C = c.clone().applyMatrix4(m), D = d.clone().applyMatrix4(m);
-    n.copy(B).sub(A).cross(v.copy(D).sub(A)).normalize();
+    n.copy(B).sub(A).cross(v.copy(D).sub(A)); if (n.lengthSq() < 1e-14) { n.copy(C).sub(B).cross(v.copy(D).sub(B)); if (n.lengthSq() < 1e-14) return this; } n.normalize();   // a collapsed corner must never give a zero normal
     for (const [q, x, y, f] of [[A, 0, 0, f0], [B, w, 0, f0], [C, w, h, f1], [A, 0, 0, f0], [C, w, h, f1], [D, 0, h, f1]]) {
       this.p.push(q.x, q.y, q.z); this.n.push(n.x, n.y, n.z); this.c.push(col.r * f, col.g * f, col.b * f); this.u.push(x, y);
     }

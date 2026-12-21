@@ -17,7 +17,7 @@ export function setMusic(v) { song.on = v; if (!ctx) return; song.g.gain.setTarg
 async function playSong(wait = 0.6) {
   if (!song.on || song.src || song.busy) return; song.busy = true;
   try {
-    if (!song.buf) { const r = await fetch('map/music/summer.mp3'); if (!r.ok) throw 0; const b = await r.arrayBuffer(), O = window.OfflineAudioContext || window.webkitOfflineAudioContext, dec = new O(2, 1, 32000); song.buf = await new Promise((ok, no) => { const p = dec.decodeAudioData(b, ok, no); if (p && p.catch) p.catch(no); }); }
+    if (!song.buf) { const r = await fetch('map/music/theme.mp3'); if (!r.ok) throw 0; const b = await r.arrayBuffer(), O = window.OfflineAudioContext || window.webkitOfflineAudioContext, dec = new O(2, 1, 32000); song.buf = await new Promise((ok, no) => { const p = dec.decodeAudioData(b, ok, no); if (p && p.catch) p.catch(no); }); }
     if (song.on) { const s = song.src = ctx.createBufferSource(); s.buffer = song.buf; s.connect(song.g); s.onended = () => { song.src = null; playSong(14 + Math.random() * 14); }; song.g.gain.setTargetAtTime(song.vol, ctx.currentTime, 0.3); s.start(ctx.currentTime + wait); }
   } catch (e) { /* offline or unsupported: the sea is enough */ }
   song.busy = false;
