@@ -11,12 +11,12 @@ const [fx, fz, fw, fh] = MAP.far, [nx, nz, nw, nh] = MAP.near;
 
 export async function loadMap(base, low, onStep) {
   let n = 0; const tick = (v) => { onStep && onStep(++n / 6); return v; }, max = low ? 2048 : 4096;
-  const bin = fetch(base + 'world.bin').then((r) => { if (!r.ok) throw new Error('map ' + r.status); return r.arrayBuffer(); }).then(tick);
+  const bin = fetch(base + 'world.json').then((r) => { if (!r.ok) throw new Error('map ' + r.status); return r.json(); }).then((j) => { const s = atob(j.data), a = new Uint8Array(s.length); for (let i = 0; i < a.length; i++) a[i] = s.charCodeAt(i); return a; }).then(tick);
   const tex = (f) => new Promise((ok, no) => { const im = new Image(); im.onload = () => (im.decode ? im.decode().catch(() => 0) : Promise.resolve()).then(() => ok(im)); im.onerror = () => no(new Error(f)); im.src = base + f; }).then((im) => {
     let src = im; if (im.width > max) { src = document.createElement('canvas'); src.width = max; src.height = Math.round(im.height * max / im.width); src.getContext('2d').drawImage(im, 0, 0, src.width, src.height); }
     const t = new THREE.Texture(src); t.flipY = false; t.needsUpdate = true; t.anisotropy = low ? 2 : 8; return tick(t); });
   const [b, tf, tn, leaf, dn, df] = await Promise.all([bin, tex('far.webp'), tex('near.webp'), tex('leaf.webp'), tex('depth.png'), tex('depthfar.png')]);
-  const raw = unzlibSync(new Uint8Array(b)), u = new Uint16Array(raw.buffer, raw.byteOffset, raw.byteLength >> 1); let o = 0;
+  const raw = unzlibSync(b), u = new Uint16Array(raw.buffer, raw.byteOffset, raw.byteLength >> 1); let o = 0;
   const un = (w, h) => { const a = new Float32Array(w * h); for (let j = 0; j < h; j++) { let v = 0; for (let i = 0; i < w; i++) { v = (v + u[o++]) & 65535; a[j * w + i] = (v / 10 - 40) / 2; } } return a; };
   far = un(FW, FH); near = un(NW, NH); trees = u.slice(o); leaf.wrapS = leaf.wrapT = THREE.RepeatWrapping; dn.anisotropy = df.anisotropy = 1; for (const t of [dn, df]) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
   return { far: tf, near: tn, leaf, depth: dn, depthFar: df };

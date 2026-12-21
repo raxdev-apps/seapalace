@@ -155,7 +155,7 @@ for _ in range(120000):
     pine = pn[i, j] > .56 and rng.random() < .75; r = rng.uniform(2.6, 4.6) if pine else rng.uniform(1.5, 2.9); c = (int(e // 5), int(z // 5))
     if any((e - q[0]) ** 2 + (z - q[1]) ** 2 < ((r + q[2]) * .62) ** 2 for a in (-1, 0, 1) for b in (-1, 0, 1) for q in cells.get((c[0] + a, c[1] + b), [])): continue
     cells.setdefault(c, []).append((e, z, r)); keep.append((round((-(e - 700) / 2 + 1000) * 20), round((-(z - 150) / 2 + 1000) * 20), round(r * 100), int(pine) * 1000 + int(rng.random() * 999)))
-raw = pack(hf) + pack(hn2) + np.array(keep, '<u2').tobytes(); open(os.path.join(OUT, 'world.bin'), 'wb').write(zlib.compress(raw, 9)); print('trees', len(keep), 'world.bin', os.path.getsize(os.path.join(OUT, 'world.bin')) // 1024, 'KB')
+raw = pack(hf) + pack(hn2) + np.array(keep, '<u2').tobytes(); import base64; json.dump({'format': 'zlib, uint16 heights and trees, base64', 'data': base64.b64encode(zlib.compress(raw, 9)).decode()}, open(os.path.join(OUT, 'world.json'), 'w')); print('trees', len(keep), 'world.json', os.path.getsize(os.path.join(OUT, 'world.json')) // 1024, 'KB')
 # seamless canopy tile for close views of the far forest and for leaf texture
 n = 512; mk = np.ones((n, n), np.uint8); r_ = np.random.default_rng(5); q = r_.integers(0, n, (260, 2)); mk[q[:, 0], q[:, 1]] = 0; t = np.tile(mk, (3, 3)); dd = cv2.distanceTransform(t, cv2.DIST_L2, 5); dd = cv2.GaussianBlur(dd, (0, 0), 3) / 26
 g = np.tile(cv2.resize(r_.random((128, 128), np.float32), (n, n), interpolation=cv2.INTER_LINEAR), (3, 3)); leaf = np.clip(1.12 - dd ** 2 * .7 + cv2.Sobel(dd, cv2.CV_32F, 0, 1, ksize=5) * -.12 + (g - .5) * .34, .2, 1.35)[n:2 * n, n:2 * n]
