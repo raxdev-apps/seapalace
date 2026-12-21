@@ -1,15 +1,15 @@
 import { createEngine, guessQuality } from './world/engine.js';
 import { Sim, DEMAND, TICKS, DAY_SECONDS, hourOf, BIZ, MONTHS } from './sim.js';
 import { createUI } from './ui.js';
-import { ambience, setSound, sfx, unlock } from './audio.js';
+import { ambience, musicState, setMusic, setSound, sfx, unlock } from './audio.js';
 
 const KEY = 'seapalace.save.v1', OPT = 'seapalace.settings';
 const load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: play on without saving */ } };
 
 const app = {
-  version: '0.4.0', mode: 'title', speed: 1, last: 1, held: false, modal: false,
-  opts: Object.assign({ sound: true, hold: true, q: guessQuality() }, load(OPT) || {}),
+  version: '0.4.1', music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
+  opts: Object.assign({ sound: true, music: true, hold: true, q: guessQuality() }, load(OPT) || {}),
   bench: null, startBench, sim: null, look: () => eng.lookOut(), unlock, setSpeed, setOpt, newGame, play, onPanel, onModal
 };
 let eng, ui, acc = 0, prev = 0, slow = 0, popT = 0, saveT = 0;
@@ -27,7 +27,7 @@ function wire() {
 }
 function save() { if (app.mode === 'play') store(KEY, app.sim.s); }
 function setSpeed(v) { app.speed = v; if (v) app.last = v; ui.speed(v); }
-function setOpt(k, v) { app.opts[k] = v; store(OPT, app.opts); if (k === 'sound') setSound(v); if (k === 'q') { save(); location.reload(); } ui.refresh(); }
+function setOpt(k, v) { app.opts[k] = v; store(OPT, app.opts); if (k === 'sound') setSound(v); if (k === 'music') setMusic(v); if (k === 'q') { save(); location.reload(); } ui.refresh(); }
 function onPanel(id) { app.held = !!id && app.opts.hold; if (id) eng.focus({ storm: 'none', supplies: 'none' }[id] || id, true); else if (app.mode === 'play') eng.home(); }
 /* speed test: five 6-second flights through the hardest scenes */
 const SCENES = [['Whole bay, midday', 12, 'sunny'], ['Waterfront, afternoon', 15.5, 'sunny'], ['Street close up', 11, 'sunny'], ['Mega storm', 14, 'storm'], ['Sunset over the sea', 19.6, 'sunny']];
@@ -80,7 +80,7 @@ addEventListener('pagehide', save);
 async function boot() {
   const paint = () => new Promise((r) => { const t = setTimeout(r, 60); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); r(); }, 0)); });
   document.getElementById('title').classList.add('boot'); document.documentElement.classList.toggle('hq', app.opts.q === 'high' && !matchMedia('(pointer:coarse)').matches);
-  setSound(app.opts.sound); const s = load(KEY); app.sim = new Sim(s && s.v === 1 ? s : null); ui = createUI(app); wire(); ui.bar(0.3); await paint();
+  setSound(app.opts.sound); setMusic(app.opts.music); const s = load(KEY); app.sim = new Sim(s && s.v === 1 ? s : null); ui = createUI(app); wire(); ui.bar(0.3); await paint();
   try { eng = await createEngine(document.getElementById('world'), app.opts.q, 'map/', (v) => ui.bar(0.3 + v * 0.45)); } catch (e) { console.error(e); document.getElementById('t-line').textContent = (/map|fetch|webp|png/i.test(e.message) ? 'The map could not be loaded. Check the connection and reload.' : 'This device cannot show 3D graphics. Try another browser, or turn on hardware acceleration.'); document.getElementById('t-act').innerHTML = ''; return; }
   eng.onPick = (id) => { if (app.mode !== 'play') return; if (id) { sfx.tap(); ui.show(id); } else ui.hide(); }; eng.onBolt = sfx.thunder;
   const cv = eng.renderer.domElement; cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); save(); }); cv.addEventListener('webglcontextrestored', () => location.reload());

@@ -29,6 +29,8 @@ Never edit `index.html`, `game.js` or `sw.js` by hand. Edit `src/` and build.
 
 Materials: `python3 tools/map/materials.py` downloads Poly Haven textures (CC0) and writes `map/mat/`.
 
+Music: `python3 tools/music/summer.py` (needs gcc and ffmpeg) renders the original score to `map/music/`.
+
 ## Performance rules
 
 - Static scenery is merged, repeated things are instanced. Budget: under 150 draw calls on High, 100 on Medium, 60 on Low.
