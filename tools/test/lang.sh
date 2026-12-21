@@ -1,0 +1,5 @@
+cd "$(dirname "$0")/../.."; export ROOT="$PWD"
+for i in $(seq 60); do o=$(node build.mjs --preview 2>&1); m=$(echo "$o"|grep -o "lang: not found in .*"|head -1); [ -z "$m" ] && { echo "$o"|grep -v "^ *at"|head -12|cut -c1-400; break; }; echo "$m"|cut -c1-140; M="$m" node -e "
+const fs=require('fs');const t=process.env.M.replace(/^lang: not found in [\w.]+: /,'').split(' [plugin')[0];
+Promise.all(['sl','hr'].map(n=>import(process.env.ROOT+'/src/lang/'+n+'.mjs').then(m=>{const d=m[n];let c=0;for(const k in d){const L=d[k].length;d[k]=d[k].filter(p=>!(p[0]===t||p[0].startsWith(t)&&t.length>40));c+=L-d[k].length}
+fs.writeFileSync(process.env.ROOT+'/src/lang/'+n+'.mjs','/* English stays the only source; build.mjs swaps these fragments and stops if one no longer exists. */\nexport const '+n+' = {\n'+Object.entries(d).map(([k,v])=>JSON.stringify(k)+': [\n'+v.map(p=>JSON.stringify(p)).join(',\n')+'\n]').join(',\n')+'\n};\n');return c}))).then(c=>{if(!c[1]){console.log('NOTHING REMOVED');process.exit(1)}})" || break; done

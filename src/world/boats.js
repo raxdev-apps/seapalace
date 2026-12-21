@@ -224,7 +224,7 @@ export function createBoats(scene, mat, halo, water, sea, fx, few) {
 
   let started = false, joined = false, gate = 0;
   return {
-    overlays: [lights], kinds, list: boats, line, tenders,
+    overlays: [lights], berths: [...berth, ...pas], kinds, list: boats, line, tenders,
     /* v.anchor, v.moored, v.tours 0..1, v.fish, v.ferry, v.pax, v.small, wind: direction the wind blows to */
     update(dt, v, T, wind, person, first) {
       const g = 1 + Math.max(0, v.pace - 1) * 0.3, blow = Math.atan2(-wind.x, -wind.y), rough = v.wx === 'storm' ? 1 : v.wx === 'bura' ? 0.7 : v.wx === 'jugo' ? 0.35 : 0; sx = v.sx; sz = v.sz; so = v.shadow; li = 0; for (const k in kinds) kinds[k].n = 0;
@@ -233,7 +233,7 @@ export function createBoats(scene, mat, halo, water, sea, fx, few) {
       if (dt > 0 && !snap) rules(under, all, Math.min(dt, 0.1) * g); for (const a of all) a.live = false;
 
       const mo = Math.min(berth.length, Math.round(v.moored * berth.length)); for (let i = 0; i < mo; i++) { const b = berth[i]; if (v.clear && Math.hypot(b.x - v.clear.x, b.z - v.clear.z) < 15) continue; b.live = true; b.V = 0; put(b.id, b.x, b.z, b.ry + Math.sin(T * 0.5 + b.o * 20) * 0.025, b.s, Math.sin(T * 1.1 + b.o * 30) * (0.012 + rough * 0.05) + rock(b, dt, T)); }
-      if (v.small) for (const p of pas) { p.live = true; p.V = 0; put(p.id, p.x, p.z, p.ry + Math.sin(T * 0.6 + p.o) * 0.05, p.s, Math.sin(T * 1.4 + p.o) * 0.03 + rock(p, dt, T) * 1.5); }
+      if (v.small) for (const p of pas) { if (v.dock && Math.hypot(p.x - v.clear.x, p.z - v.clear.z) < 12) continue; p.live = true; p.V = 0; put(p.id, p.x, p.z, p.ry + Math.sin(T * 0.6 + p.o) * 0.05, p.s, Math.sin(T * 1.4 + p.o) * 0.03 + rock(p, dt, T) * 1.5); }
 
       let busyN = 0; for (const b of boats) if (b.go) busyN++; gate -= dt * g;
       for (const b of boats) {

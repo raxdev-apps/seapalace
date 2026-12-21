@@ -11,7 +11,19 @@ export const STEPS = {
     { k: 'done', icon: 'plate', tap: 1, wait: 4.6, act: 0.5, e: 1, pay: 1, sharp: 1 }] },
   bikes: { spots: 6, every: 3.4, steps: [
     { k: 'rent', icon: 'helmet', tap: 1, via: 1, wait: 13, act: 0.7, e: 0.8 }, { k: 'out', wait: 9 },
-    { k: 'check', icon: 'pump', tap: 1, wait: 15, act: 1.5, e: 1.1, pay: 1 }] }
+    { k: 'check', icon: 'pump', tap: 1, wait: 15, act: 1.5, e: 1.1, pay: 1 }] },
+  shop: { spots: 4, every: 4.2, steps: [
+    { k: 'ask', icon: 'crate', tap: 1, via: 1, wait: 13, act: 0.6, e: 0.7 }, { k: 'look', wait: 3.5 },
+    { k: 'till', icon: 'euro', tap: 1, wait: 11, act: 0.6, e: 0.5, pay: 1 }] },
+  fisher: { spots: 6, every: 2.2, steps: [
+    { k: 'soak', icon: 'wave', wait: 4.4, early: 1 }, { k: 'bite', icon: 'fish', tap: 1, wait: 4.6, act: 0.8, e: 1.3, pay: 1, sharp: 1 }] },
+  dock: { spots: 4, every: 3.6, steps: [
+    { k: 'rope', icon: 'rope', tap: 1, wait: 11, act: 0.9, e: 1.1 }, { k: 'settle', wait: 4 },
+    { k: 'fee', icon: 'euro', tap: 1, wait: 12, act: 0.6, e: 0.6, pay: 1 }] },
+  rescue: { spots: 6, every: 1.6, steps: [
+    { k: 'rope', icon: 'rope', tap: 1, wait: 7.5, act: 0.75, e: 1.5, pay: 1 }] },
+  storm: { spots: 6, every: 2.1, steps: [
+    { k: 'rope', icon: 'rope', tap: 1, wait: 9, act: 1.1, e: 1.6, pay: 1 }] }
 };
 export class Shift {
   /* place: {spots: [{x,z}], via: {x,z}, home: {x,z}} */

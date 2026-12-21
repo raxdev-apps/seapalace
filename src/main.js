@@ -2,6 +2,7 @@ import { createEngine, guessQuality } from './world/engine.js';
 import { Shift } from './shift.js';
 import { Sim, DEMAND, TICKS, DAY_SECONDS, hourOf, BIZ, MONTHS, JOBS } from './sim.js';
 import { createUI } from './ui.js';
+import { CAST, L, HEARD } from './story.js';
 import { ambience, musicState, setMusic, setSong, setSound, sfx, unlock } from './audio.js';
 
 const LANG = 'en';
@@ -10,11 +11,11 @@ const load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch 
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: play on without saving */ } };
 
 const app = {
-  version: '0.6.5', lang: LANG, music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
+  version: '1.0.0', lang: LANG, music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
   opts: Object.assign({ sound: true, music: true, song: 'theme', hold: true, q: guessQuality() }, load(OPT) || {}),
-  bench: null, startBench, sim: null, look: () => eng.lookOut(), unlock, setSpeed, setOpt, newGame, play, pickNew: true, choose: (...a) => choose(...a), startShift: () => startShift(), endShift: (e) => endShift(e), leave: () => { ui.who(null); eng.home(); }, shift: null, ask: 0, onPanel, onModal
+  bench: null, startBench, sim: null, look: () => eng.lookOut(), unlock, setSpeed, setOpt, newGame, play, pickNew: true, choose: (...a) => choose(...a), startShift: (k, b) => startShift(k, b), sceneDone, look3: (k) => lookAt(k), endShift: (e) => endShift(e), leave: () => { ui.who(null); eng.home(); }, shift: null, ask: 0, onPanel, onModal
 };
-let eng, ui, acc = 0, prev = 0, slow = 0, popT = 0, saveT = 0;
+let eng, ui, acc = 0, prev = 0, slow = 0, popT = 0, saveT = 0, storyT = 0, hearT = 3;
 
 function wire() {
   app.sim.on((t, d) => {
@@ -23,8 +24,8 @@ function wire() {
     else if (t === 'goal') { sfx.goal(); ui.toast(`${d.g.t}: done.${d.g.reward ? ` +€${d.g.reward}` : ''}`, 'good'); }
     else if (t === 'warning') { sfx.warn(); if (app.speed > 1) setSpeed(1); }
     else if (t === 'ferry') sfx.horn(); else if (t === 'repaired') sfx.hammer(); else if (sfx[t]) sfx[t]();
-    if (t === 'paid') { if (!d.res) ui.paid(d); } if (t === 'winter') ui.winter(); if (t === 'year') ui.year(d.year); if (t === 'over') ui.over();
-    if (t === 'newday' || t === 'build') save();
+    if (t === 'paid') { if (!d.res) ui.paid(d); } if (t === 'winter') ui.winter(); if (t === 'year') ui.year(d.year); if (t === 'over') ui.over(); if (t === 'vipdone') ui.vipDone(d); if (t === 'sos') { sfx.warn(); setSpeed(1); ui.hud(); } if (t === 'vip') sfx.horn();
+    if (t === 'dayend') ui.evening(d); if (t === 'newday' || t === 'build') save();
   });
 }
 function save() { if (app.mode === 'play') store(KEY, app.sim.s); }
@@ -35,18 +36,32 @@ function onPanel(id) { app.held = !!id && app.opts.hold; if (id) { ui.who(null);
 function pick(fresh) { app.mode = 'pick'; app.pickNew = fresh; app.pick = 'f'; ui.pickScreen(); eng.stageView(); }
 function choose(g, name) { if (app.pickNew) { app.sim = new Sim(); wire(); } const m = app.sim.s.me; m.g = g; m.name = name; play(false); if (app.pickNew) ui.toast(`Welcome to the bay, ${name}`, 'good'); }
 /* a shift the player works by hand: the clock slows down to the length of the shift */
-function startShift() {
-  const g = app.sim, j = g.s.me.job; if (!g.working || app.shift || !eng.life.PLACES[j] || !eng.life.PLACES[j].spots.length) return; app.ask = 0; ui.hide(); ui.who(null); if (!app.speed) setSpeed(1);
-  g.live = true; const J = JOBS[j]; let b = 0; while (b < TICKS && hourOf(b / TICKS) < J.to) b++; const sh = app.shift = new Shift(j, eng.life.PLACES[j], { level: g.skill(j), energy: g.s.me.energy, heat: g.heat(), busy: 0.7 + g.tipsOf(j) / JOBS[j].tip * 0.4, tip: g.tipsOf(j) * 0.085 }); sh.a = g.s.tick; sh.b = Math.max(b, sh.a + 1); sh.day = g.s.day; document.body.classList.add('onshift'); eng.workView(j); ui.shiftStart(sh); sfx.build();
+function startShift(kind, bias) {
+  const g = app.sim, duty = kind === 'storm', sea = kind === 'sea', sos = kind === 'rescue', j = duty ? 'storm' : sos ? 'rescue' : sea ? 'fisher' : g.s.me.job; if ((duty ? !g.wild : sos ? !g.s.sos : sea ? false : !g.working) || app.shift || !eng.life.PLACES[sos ? 'fisher' : j] || !eng.life.PLACES[sos ? 'fisher' : j].spots.length) return; app.ask = 0; ui.hide(); ui.who(null); if (!app.speed) setSpeed(1);
+  g.live = true; const J = duty ? { to: Math.min(21, g.hour + 5), tip: 0 } : sos ? { to: Math.min(20, g.hour + 2), tip: 0 } : sea ? { to: Math.min(28, g.hour + 3.5), tip: 0 } : JOBS[j]; let b = 0; while (b < TICKS && hourOf(b / TICKS) < J.to) b++; const sh = app.shift = new Shift(j, eng.life.PLACES[sos ? 'fisher' : j], sos ? { len: 27, level: 3, energy: g.s.me.energy, heat: 1, busy: 1, tip: 0 } : duty ? { len: g.weather === 'storm' ? 46 : 32, level: 2, energy: g.s.me.energy, heat: 1, busy: g.weather === 'storm' ? 1.15 : 0.85, tip: 0 } : { level: g.skill(j), energy: g.s.me.energy, heat: g.heat(), busy: j === 'fisher' ? 1 : J.tip ? 0.7 + Math.min(1.2, g.tipsOf(j) / J.tip) * 0.4 : 0.9, tip: j === 'fisher' ? 0 : g.tipsOf(j) * 0.085 }); sh.sea = sea; sh.bias = bias; sh.a = g.s.tick; sh.b = Math.max(b, sh.a + 1); sh.day = g.s.day; document.body.classList.add('onshift'); eng.workView(sos ? 'fisher' : j); ui.shiftStart(sh); sfx.build();
 }
-function endShift(early) { const sh = app.shift, g = app.sim; if (!sh) return; const r = sh.result(); if (early) r.quality *= Math.min(1, sh.t / sh.o.len); app.shift = null; g.live = false; document.body.classList.remove('onshift'); const pay = g.finishWork(r); eng.home(); ui.shiftDone(sh, r, pay); save(); }
+function endShift(early) { const sh = app.shift, g = app.sim; if (!sh) return; const r = sh.result(); if (early) r.quality *= Math.min(1, sh.t / sh.o.len); app.shift = null; g.live = false; document.body.classList.remove('onshift'); if (sh.job === 'storm') { const d = g.finishDuty(r); eng.home(); ui.dutyDone(r, d); save(); return; } if (sh.job === 'rescue') { const d = g.finishRescue(r); eng.home(); ui.rescueDone(r, d); save(); return; } if (sh.sea) { const d = g.finishSea(r, sh.bias); eng.home(); ui.seaDone(r, d); save(); return; } const pay = g.finishWork(r); eng.home(); ui.shiftDone(sh, r, pay); save(); }
 function shiftStep(dt) {
   const sh = app.shift, g = app.sim; sh.update(dt); const want = Math.min(sh.b, sh.a + (sh.b - sh.a) * sh.t / sh.o.len); while (g.s.tick < want && g.s.day === sh.day && g.s.tick < TICKS - 1) g.tickOnce();
-  for (const e of sh.events.splice(0)) { if (e.k === 'paid') { sfx.coin(); ui.spotPop(e.i, e.v ? '+' + eur2(e.v) : 'Done'); } else if (e.k === 'tap') sfx.tap(); else if (e.k === 'lost' || e.k === 'mistake') { sfx.no(); ui.spotPop(e.i, e.k === 'mistake' ? 'Dropped it' : sh.job === 'cook' ? 'Burnt' : 'Left', 'bad'); } else if (e.k === 'early') ui.spotPop(e.i, 'Not yet', 'bad'); }
+  for (const e of sh.events.splice(0)) { if (e.k === 'paid') { sfx.coin(); ui.spotPop(e.i, e.v ? '+' + eur2(e.v) : sh.job === 'fisher' ? L('Got it!', 'Je!', 'Evo je!') : sh.job === 'storm' || sh.job === 'rescue' || sh.job === 'dock' ? L('Tied', 'Privezano') : 'Done'); } else if (e.k === 'tap') sfx.tap(); else if (e.k === 'lost' || e.k === 'mistake') { sfx.no(); ui.spotPop(e.i, e.k === 'mistake' ? 'Dropped it' : sh.job === 'cook' ? L('Burnt', 'Zažgano') : sh.job === 'fisher' ? L('Got away', 'Ušla je') : sh.job === 'storm' ? L('Torn loose', 'Odtrgano') : L('Left', 'Odšli'), 'bad'); } else if (e.k === 'early') ui.spotPop(e.i, 'Not yet', 'bad'); }
   if (sh.over) endShift();
 }
 const eur2 = (v) => '€' + (v % 1 ? v.toFixed(2) : v);
-const RIGHT_NOW = (g) => { const m = g.s.me, J = JOBS[m.job]; return J && !J.winter && g.working && g.hour >= J.from - 0.4 && g.hour < J.to - 1.5; };
+const RIGHT_NOW = (g) => { const m = g.s.me, J = JOBS[m.job]; return J && g.working && g.hour >= J.from - 0.4 && g.hour < J.to - 1.5; };
+/* snatches of talk from people near the camera */
+function hear() {
+  if (app.mode !== 'play' || ui.talking || ui.open || app.modal || (app.shift && app.shift.job === 'storm') || eng.dist() > 52) return; const P = eng.life.P, m = app.sim.month, c = []; for (let i = 0; i < P.count; i++) { const k = P.keys[i]; if (/^[wsbqgk]\d|^(old|kate|tonci|jure|cook|klapa\d|pal\d)$/.test(k)) c.push(i); }
+  for (let t = 0; t < 8 && c.length; t++) { const i = c[(Math.random() * c.length) | 0], k = P.keys[i], q = eng.projectAt(P.pos[i * 3], P.pos[i * 3 + 1] + 0.62, P.pos[i * 3 + 2], {}); if (!q.on) continue; const L2 = /^klapa/.test(k) ? ['♪ ♫', '♫', '♪ ♪'] : k[0] === 'k' && +k[1] >= 0 || eng.life.kid(k) ? HEARD.kid : /^(old|kate|tonci|jure|cook|pal)/.test(k) ? HEARD.local : m > 5 ? HEARD.winter : Math.random() < 0.22 ? HEARD.local : HEARD.guest; ui.heard(k, L2[(Math.random() * L2.length) | 0]); return; }
+}
+/* the story: at most one scene a day, always in front of the person who speaks */
+function lookAt(k, palace) { if (palace) return eng.lookPalace(); const c = CAST[k]; if (c.npc && eng.life.P.find(c.npc) >= 0) eng.followPerson(c.npc); else eng.focus(c.site, false); }
+function storyStep() {
+  if (app.mode !== 'play' || app.shift || app.modal || app.bench || ui.open || ui.talking || app.sim.s.over) return; const sc = app.sim.scene(); if (!sc) return;
+  app.ask = 0; ui.who(null); lookAt(sc.who, sc.palace); if (sc.id === 'great' || sc.id === 'lamp') sfx.warn(); else sfx.goal(); ui.scene(sc);
+}
+function sceneDone(sc, fx) {
+  const g = app.sim; g.seen(sc.id); g.fx(fx || {}); if (sc.id === 'light') sfx.horn(); save(); if (fx && fx.do === 'storm') { startShift('storm'); return; } if (fx && fx.do === 'sea') { startShift('sea', sc.id === 'night' ? 'srdela' : 'hobotnica'); return; } eng.home(); ui.hud(); if (fx && fx.end) ui.ending();
+}
 /* speed test: five 6-second flights through the hardest scenes */
 const SCENES = [['Whole bay, midday', 12, 'sunny'], ['Waterfront, afternoon', 15.5, 'sunny'], ['Street close up', 11, 'sunny'], ['Mega storm', 14, 'storm'], ['Sunset over the sea', 19.6, 'sunny']];
 function startBench() { ui.closeModal(); ui.hide(); app.bench = { i: 0, t: -0.7, ms: [], out: [] }; document.body.classList.add('bench'); }
@@ -67,9 +82,9 @@ function play(fresh) {
 }
 
 /* what the 3D view needs to know, rebuilt in place every frame (no garbage) */
-const view = { hour: 9, wx: 'sunny', crowd: 0, riders: 0, parked: 0, tables: 0, diners: 0, beach: 0, anchor: 0, tours: 0, pax: false, fish: true, ferry: true, small: true, pace: 1, moored: 0, spin: false, me: {}, stage: null, biz: { workshop: {}, bikes: {}, konoba: {} } };
+const view = { hour: 9, wx: 'sunny', crowd: 0, riders: 0, parked: 0, tables: 0, diners: 0, beach: 0, anchor: 0, tours: 0, pax: false, fish: true, ferry: true, small: true, pace: 1, moored: 0, spin: false, me: {}, stage: null, biz: { workshop: {}, bikes: {}, konoba: {}, boats: {} } };
 const CW = { sunny: 1, jugo: 0.6, bura: 0.14, storm: 0.02 }, bell = (h, a, b, e) => Math.max(0, Math.min(1, (h - a) / e, (b - h) / e));
-const LV = { konoba: (m) => (m < 6 ? 5 : 1), bikes: (m) => (m < 6 ? 3 : 1), workshop: () => 2 };   // how the village runs while others own it
+const LV = { boats: (m) => (m < 6 ? 3 : 1), konoba: (m) => (m < 6 ? 5 : 1), bikes: (m) => (m < 6 ? 3 : 1), workshop: () => 2 };   // how the village runs while others own it
 function fill(frac, ts) {
   const g = app.sim, s = g.s, title = app.mode === 'title' || app.mode === 'pick' || !!app.bench, h = app.bench ? SCENES[app.bench.i][1] : app.mode === 'pick' ? 17.2 : title ? 18.7 : hourOf(Math.min(0.9999, (s.tick + frac) / TICKS)), wx = app.bench ? SCENES[app.bench.i][2] : title ? 'sunny' : g.weather, m = title ? 3 : g.month;
   const v = view, cw = CW[wx], d = DEMAND[m]; v.hour = h; v.wx = wx; v.spin = app.mode === 'title' && !app.bench; v.pace = title ? 4 : Math.max(1, ts);
@@ -82,20 +97,22 @@ function fill(frac, ts) {
   const lee = wx === 'storm' ? 0.2 : wx === 'bura' ? 0.45 : wx === 'jugo' ? 0.75 : 1; v.anchor = title ? 0.85 : (d * 0.98 + 0.01) * lee; v.moored = Math.min(1, d * 1.1 + 0.04) * (wx === 'storm' ? 0.35 : wx === 'bura' ? 0.6 : 1);
   v.tours = title ? 0.9 : (wx === 'sunny' ? d : wx === 'jugo' ? d * 0.4 : 0) * (h > 7.5 && h < 21 ? 1 : 0.3); v.pax = title || (d > 0.45 && (wx === 'sunny' || wx === 'jugo')); v.fish = wx === 'sunny' || wx === 'jugo'; v.ferry = wx === 'sunny' || wx === 'jugo'; v.small = title || !s.prep.riva;
   v.open = !!open && ((h > 11 && h < 23.6) || title); v.bikesOpen = title || (bopen && h > 7.5 && h < 19 && !s.prep.bikes); v.smith = title || (h > 7.5 && h < 18 && wx !== 'storm' && wx !== 'bura'); v.shop = h > 7 && h < 20 && wx !== 'storm'; v.oldman = wx === 'sunny' && h > 7 && h < 21;
-  v.stage = app.mode === 'pick' ? app.pick : null; { const e = v.me, m2 = s.me; e.g = app.mode === 'play' ? m2.g : null; e.shift = app.shift; e.job = m2.job || (app.shift && app.shift.job); e.on = !app.shift && g.onShift; e.home = !app.shift && (h > 23.4 || h < 7 || m2.sick > 0 || wx === 'storm'); }
-  for (const k in v.biz) { const b = v.biz[k]; b.lvl = title ? Math.max(1, s.biz[k].lvl) : s.biz[k].lvl || LV[k](m); b.cond = title || !s.biz[k].lvl ? 100 : s.biz[k].cond; b.stowed = k === 'konoba' ? s.prep.konoba : s.prep.bikes; }
+  v.stage = app.mode === 'pick' ? app.pick : null; { const e = v.me, m2 = s.me; e.g = app.mode === 'play' ? m2.g : null; e.shift = app.shift; e.job = app.shift ? (app.shift.job === 'rescue' ? 'fisher' : app.shift.job) : m2.job; e.rescue = !!app.shift && app.shift.job === 'rescue'; v.vip = app.mode === 'play' && g.vipHere && h > 9.5 && h < 23.2; { const B = s.biz.boats, L0 = B.lvl || (m < 6 ? 3 : 1); v.rent = title ? 6 : s.prep.boats || wx === 'storm' || wx === 'bura' ? 0 : Math.max(0, BIZ.boats.fleet[L0 - 1] - (h > 8 && h < 18.5 ? (B.lvl ? Math.ceil((s.today.boats || 0) * 0.5) : Math.round(d * 5 * cw)) : 0)); v.sosNow = !!s.sos; } e.on = !app.shift && g.onShift; e.home = !app.shift && (h > 23.4 || h < 7 || m2.sick > 0 || wx === 'storm'); }
+  v.sea = app.mode === 'play' && (wx === 'sunny' || wx === 'jugo') && h > 5.4 && h < 11.6; v.lang = LANG; v.ane = app.mode === 'play' && !!s.story.over; v.own = g.boat; v.fishday = (wx === 'sunny' || wx === 'jugo') && !title; v.win = title ? 0 : [0, 0, 0, 0, 0.12, 0.35, 0.8, 1, 1, 1, 0.7, 0.3][m]; v.lamp = app.mode === 'play' && !!s.story.lamp || (app.mode === 'title' && s.story.lamp);
+  for (const k in v.biz) { const b = v.biz[k]; b.lvl = title ? Math.max(1, s.biz[k].lvl) : s.biz[k].lvl || LV[k](m); b.cond = title || !s.biz[k].lvl ? 100 : s.biz[k].cond; b.stowed = k === 'konoba' ? s.prep.konoba : k === 'boats' ? s.prep.boats : s.prep.bikes; }
   return v;
 }
 
 const SPT = DAY_SECONDS / TICKS; // seconds per tick
 function step(dt, first) {
   if (app.shift && !app.modal && !app.held) shiftStep(dt);
-  if (app.mode === 'play' && !app.shift && !app.bench && app.speed > 0 && app.speed < 4 && !app.held && !app.modal && app.opts.ask && app.asked !== app.sim.s.day && RIGHT_NOW(app.sim)) { app.asked = app.sim.s.day; app.ask = 8; sfx.goal(); }
+  if (app.mode === 'play' && !app.shift && !ui.talking && !app.bench && app.speed > 0 && app.speed < 4 && !app.held && !app.modal && app.opts.ask && app.asked !== app.sim.s.day && RIGHT_NOW(app.sim)) { app.asked = app.sim.s.day; app.ask = 8; sfx.goal(); }
+  if ((storyT += dt) > 0.4) { storyT = 0; if (app.speed > 0 && !app.held) storyStep(); }
   if (app.ask > 0 && !app.modal && !app.held) { app.ask -= dt; if (app.ask <= 0) app.ask = 0; }
-  const running = app.mode === 'play' && !app.shift && !app.ask && !app.held && !app.modal && !app.bench && app.speed > 0 && !app.sim.s.over, ts = running ? app.speed : 0;
+  const running = app.mode === 'play' && !app.shift && !app.ask && !app.held && !app.modal && !app.bench && app.speed > 0 && !ui.talking && !app.sim.s.over, ts = running ? app.speed : 0;
   if (running) { acc += dt * ts; let n = 0; while (acc >= SPT && n++ < 8) { acc -= SPT; app.sim.tickOnce(); if (app.modal || app.sim.s.over) { acc = 0; break; } } }
   eng.update(dt, fill(acc / SPT, ts), first); view.snap = false; ambience(view.wx, dt, view.hour);
-  if (app.shift) ui.shiftFrame(eng, app.shift);
+  if (app.shift) ui.shiftFrame(eng, app.shift); ui.heardFrame(eng, dt); if ((hearT -= dt) < 0) { hearT = 1.5 + Math.random() * 2.2; hear(); }
   if (app.mode === 'play') { ui.placePins(eng); if ((slow += dt) > 0.25) { slow = 0; ui.hud(); ui.pinState(); ui.needle(); ui.refresh(); } if ((popT += dt) > 0.45) { popT = 0; ui.flushPops(eng); } if ((saveT += dt) > 20) { saveT = 0; save(); } }
 }
 function loop(now) { requestAnimationFrame(loop); if (app.frozen) return; const ms = now - prev; prev = now; eng.adapt(ms); benchFrame(ms); step(Math.min(0.05, ms / 1000)); eng.render(); }

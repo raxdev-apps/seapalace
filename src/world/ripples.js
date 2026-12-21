@@ -42,7 +42,7 @@ export function createRipples(renderer, T, quality) {
     paddle(x, z, r, p, dt) { if (ok) add(x, z, 0, 2, Math.max(r, dx * 1.7), Math.max(r, dx * 1.7), 0.006 * p * dt * 60, 0.5 * p * dt); },
     step(dt) {
       if (!ok) { n = 0; return; } acc = Math.min(acc + dt, 0.05); const old = renderer.getRenderTarget(), ac = renderer.autoClear; renderer.autoClear = false; const sh = renderer.shadowMap.needsUpdate; renderer.shadowMap.needsUpdate = false;
-      if (!t0) { t0 = true; renderer.setRenderTarget(a); renderer.clear(); renderer.setRenderTarget(b); renderer.clear(); }
+      if (!t0) { t0 = true; const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(); renderer.setClearColor(0, 0); renderer.setRenderTarget(a); renderer.clear(); renderer.setRenderTarget(b); renderer.clear(); renderer.setClearColor(cc, ca); }   // alpha is foam: it must start at zero
       if (n) { g.instanceCount = n; A.needsUpdate = B.needsUpdate = true; renderer.setRenderTarget(a); renderer.render(push, cam); n = 0; }
       while (acc >= 1 / 60) { acc -= 1 / 60; U.t.value = a.texture; renderer.setRenderTarget(b); renderer.render(sim, cam); const q = a; a = b; b = q; }
       this.uniform.value = a.texture; renderer.setRenderTarget(old); renderer.autoClear = ac; renderer.shadowMap.needsUpdate = sh;

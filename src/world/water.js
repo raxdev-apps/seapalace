@@ -26,15 +26,16 @@ const COMMON = `
 
 /* tileable ripple normals (rg), height (b) and foam cells (a) */
 function rippleTexture(n, q0) {
-  const r = rng(91), H = new Float32Array(n * n), waves = []; for (let i = 0; i < 46; i++) { const a = r() * 6.283, f = 2 + Math.pow(r(), 1.5) * 26, x = Math.round(Math.cos(a) * f), y = Math.round(Math.sin(a) * f); if (x || y) waves.push([x, y, r() * 6.283, 1 / Math.pow(Math.hypot(x, y), 1.15)]); }
+  const r = rng(91), H = new Float32Array(n * n), waves = []; for (let i = 0; i < 46; i++) { const a = i * 2.39996 + r() * 0.5, f = 5 + Math.pow(r(), 1.3) * 25, x = Math.round(Math.cos(a) * f), y = Math.round(Math.sin(a) * f); if (x || y) waves.push([x, y, r() * 6.283, 1 / Math.pow(Math.hypot(x, y), 1.3)]); }
   const S = Float32Array.from({ length: n }, (_, i) => Math.sin(i / n * 6.283185)); const at = (i) => S[((i % n) + n) % n];
   for (const [x, y, p, a] of waves) { const o = Math.round(p / 6.283 * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) H[j * n + i] += at(i * x + j * y + o) * a; }
   const pts = Array.from({ length: 150 }, () => [r() * n, r() * n]), g = 16, cs = n / g, cell = Array.from({ length: g * g }, () => []); pts.forEach((p) => cell[((p[1] / cs) | 0) * g + ((p[0] / cs) | 0)].push(p));
-  const d = new Uint8Array(n * n * 4), w = (i) => (i + n) % n; let mx = 0; for (const v of H) mx = Math.max(mx, Math.abs(v));
+  const d = new Uint8Array(n * n * 4), w = (i) => (i + n) % n; let mx = 0, rm = 0; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) rm += (H[j * n + w(i + 1)] - H[j * n + w(i - 1)]) ** 2; const ks = 34 / (Math.sqrt(rm / n / n) * n / 256);   // same roughness whatever the wave mix
+  for (const v of H) mx = Math.max(mx, Math.abs(v));
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const k = (j * n + i) * 4, dx = (H[j * n + w(i + 1)] - H[j * n + w(i - 1)]) * n / 256, dy = (H[w(j + 1) * n + i] - H[w(j - 1) * n + i]) * n / 256; let m1 = 1e9, m2 = 1e9; const ci = (i / cs) | 0, cj = (j / cs) | 0;
     for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) for (const p of cell[((cj + v + g) % g) * g + ((ci + u + g) % g)]) { let x = Math.abs(p[0] - i), y = Math.abs(p[1] - j); if (x > n / 2) x = n - x; if (y > n / 2) y = n - y; const q = Math.hypot(x, y); if (q < m1) { m2 = m1; m1 = q; } else if (q < m2) m2 = q; }
-    d[k] = Math.max(0, Math.min(255, 128 - dx * 260)); d[k + 1] = Math.max(0, Math.min(255, 128 - dy * 260)); d[k + 2] = 128 + H[j * n + i] / mx * 127; d[k + 3] = 255 * Math.max(0, 1 - Math.min(1, (Math.min(m2, 1e3) - m1) / (n * 0.05)));
+    d[k] = Math.max(0, Math.min(255, 128 - dx * ks)); d[k + 1] = Math.max(0, Math.min(255, 128 - dy * ks)); d[k + 2] = 128 + H[j * n + i] / mx * 127; d[k + 3] = 255 * Math.max(0, 1 - Math.min(1, (Math.min(m2, 1e3) - m1) / (n * 0.05)));
   }
   const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = q0 ? 4 : 12; t.needsUpdate = true; return t;
 }
@@ -65,8 +66,9 @@ export function createWater(T, q) {
 
         // slope of the surface
         vec2 g=vec2(0.); for(int i=0;i<6;i++){ float f=dot(K[i],p)-uP[i]; float fa=1.-smoothstep(90.,520.,dist*(1.+float(i)*.35)); g-=K[i]*uA[i]*sin(f)*fa; } g*=s;
-        vec2 w=uWind*uTime; vec4 r1=texture2D(tR,p*.043+w*.011), r2=texture2D(tR,mat2(.80,.60,-.60,.80)*p*.107+w*.021), r3=texture2D(tR,mat2(.92,-.39,.39,.92)*p*.0173-w*.004);
-        float far=1.-smoothstep(200.,1100.,dist); vec2 rp=((r1.xy-.502)*.85+(r2.xy-.502)*.5+(r3.xy-.502)*.5)*uRip*(.45+.55*open(p))*mix(.18,1.,far*far);
+        vec2 w=uWind*uTime; vec2 wb=vec2(sin(p.y*.021+p.x*.007),sin(p.x*.017-p.y*.011))*7.+vec2(sin(p.y*.061+1.7),sin(p.x*.053+.6))*2.2; float mk=smoothstep(.35,.65,texture2D(tR,p*.0047+.31).b);   // bent and cross-faded, so the pattern never lines up
+        vec4 r1=mix(texture2D(tR,(p+wb)*.037+w*.011),texture2D(tR,mat2(.31,.95,-.95,.31)*(p-wb)*.052+w*.013+.37),mk), r2=mix(texture2D(tR,mat2(.80,.60,-.60,.80)*(p+wb*.6)*.107+w*.021),texture2D(tR,mat2(-.47,.88,-.88,-.47)*(p-wb*.4)*.083+w*.017+.61),1.-mk), r3=texture2D(tR,mat2(.92,-.39,.39,.92)*p*.0173-w*.004);
+        float far=1.-smoothstep(200.,1100.,dist); vec2 rp=((r1.xy-.502)*.85+(r2.xy-.502)*.5+(r3.xy-.502)*.5)*uRip*(.45+.55*open(p))*mix(.18,1.,far*far)*mix(1.,.62,smoothstep(50.,150.,dist));
         // gusts: darker, rougher patches drifting with the wind
         float gust=texture2D(tR,p*.0031+w*.0016).b*.65+texture2D(tR,p*.0083-w*.002).b*.35; rp*=.55+gust*.95;
         // up close the surface breaks into small, round wavelets
@@ -79,23 +81,23 @@ export function createWater(T, q) {
         // light through the water: the bed fades to blue with depth
         vec2 q=p-V.xz/max(V.y,.25)*min(depth,8.)*.18+n.xz*min(depth,4.)*.55;
         vec3 bed=bedAt(q); bed=mix(bed,vec3(.46,.44,.33),.42); float path=depth*(1.+.55/max(V.y,.35));
-        vec3 sig=mix(vec3(.33,.082,.050),vec3(.36,.13,.15),uMurk);
+        vec3 sig=mix(vec3(.36,.066,.046),vec3(.36,.13,.15),uMurk);
         #ifndef LOW
         float ca=min(texture2D(tR,q*.092+uTime*vec2(.012,.009)).b,texture2D(tR,q*.079-uTime*vec2(.010,.013)).b); ca=pow(smoothstep(.30,.62,ca),2.)*exp(-depth*.24)*smoothstep(.15,1.,depth);
         bed*=1.+ca*1.7*uSunDir.y*min(1.,uSun.g);
         #endif
         vec3 light=uSun*max(uSunDir.y,.05)*.62+uAmb;
-        vec3 scat=mix(vec3(.006,.060,.108),vec3(.020,.052,.060),uMurk);
+        vec3 scat=mix(mix(vec3(.004,.128,.140),vec3(.002,.056,.112),smoothstep(3.,17.,depth)),vec3(.020,.052,.060),uMurk);
         vec3 col=bed*light*exp(-sig*path)*.78+scat*light*(1.-exp(-(sig+vec3(.02,.035,.03))*path*.85));
         // sun glowing through thin crests
         col+=vec3(.01,.11,.095)*uSun*pow(max(dot(V,-uSunDir),0.)*.5+.5,3.)*max(0.,vC)*min(1.,uA[1]*3.+uA[2])*s*.6;
 
         // sky, mirrored village, sun path
-        vec3 R=reflect(-V,n); R.y=abs(R.y); vec3 refl=skyAt(R);
+        vec3 R=reflect(-V,n); R.y=abs(R.y); vec3 refl=skyAt(R)*mix(mix(vec3(.62,.86,1.),vec3(.30,.62,.86),smoothstep(.25,.75,V.y)),vec3(1.),uMurk);
         if(uMir>0.){ vec2 uv=gl_FragCoord.xy/uRes; uv.y=1.-uv.y; vec4 m=texture2D(tM,uv+n.xz*vec2(.055,.13)*(1.+25./(dist+12.))); refl=mix(refl,m.rgb,m.a*uMir); }
         col=mix(col,refl,F);
         vec3 H=normalize(uSunDir+V); float nh=max(dot(n,H),0.), a=mix(.0016,.010,smoothstep(40.,700.,dist))+uRip*.0022, dn=nh*nh*(a-1.)+1.;
-        col+=uSun*min(26.,a/(3.1416*dn*dn))*(.02+.98*pow(1.-max(dot(H,V),0.),5.))*step(0.,uSunDir.y)*.9;
+        col+=uSun*min(26.,a/(3.1416*dn*dn))*mix(1.,.34,smoothstep(.35,.8,V.y))*(.02+.98*pow(1.-max(dot(H,V),0.),5.))*step(0.,uSunDir.y)*.9;
 
         // air in the wake turns the water turquoise before the foam is gone
         float air=smoothstep(.02,.7,wk.b); col=mix(col,vec3(.075,.33,.36)*light,air*.42);

@@ -10,7 +10,7 @@ Play: https://raxdev-apps.github.io/seapalace/
 npm install
 npm run build        # writes index.html, game.js, sw.js (these are committed, GitHub Pages serves them)
 node build.mjs --preview   # also preview/index.html, one self-contained file
-npm run balance      # plays 180 games without graphics and reports who goes bankrupt
+node tools/story.mjs # plays the whole story without graphics
 ```
 
 Never edit `index.html`, `game.js` or `sw.js` by hand. Edit `src/` and build.
@@ -18,6 +18,7 @@ Never edit `index.html`, `game.js` or `sw.js` by hand. Edit `src/` and build.
 | File | What it does |
 |---|---|
 | `src/sim.js` | All rules and numbers: calendar, weather, money, storms, supplies, goals. No graphics. |
+| `src/story.js` | The story: people, scenes, choices, trust, everyday talk. All languages side by side: `L('English', 'Slovenian', 'Dalmatian')`. Check with `node tools/story.mjs`. |
 | `src/ui.js`, `src/style.css` | HUD, panels, pins, dialogs |
 | `src/main.js` | Game loop, saving, settings |
 | `src/world/` | 3D bay: terrain, water, sky, village, trees, people and boats, engine |
@@ -31,9 +32,9 @@ Materials: `python3 tools/map/materials.py` downloads Poly Haven textures (CC0) 
 
 Music: `python3 tools/music/resort.py` (needs gcc and ffmpeg) renders the original score to `map/music/`.
 
-Languages: English is the source; `src/lang/sl.mjs` holds Slovenian and the build writes `game.sl.js`. A changed English phrase stops the build until the translation is updated.
+Languages: English is the source; `src/lang/sl.mjs` (Slovenian, default) and `src/lang/hr.mjs` (Croatian, Dalmatian) are swapped in by the build, which writes `game.sl.js` and `game.hr.js`. A changed English phrase stops the build until the translation is updated.
 
-Working life balance: `node tools/career.mjs`.
+Checks: `node tools/career.mjs` (working life), `node tools/story.mjs` (story), `node tools/boats.mjs` (boats, VIP), `python3 tools/test/e2e.py` (whole game in a browser), `tools/test/newgame.py`, `tools/test/shots.py`. `tools/balance.mjs` is outdated.
 
 Water: `src/world/ripples.js` runs a wave equation on the GPU (1160 x 480 on high). Traffic: `helm()` in `src/world/boats.js`; `SP.eng.life.boats.audit()` in `#test` mode lists hulls that touch.
 

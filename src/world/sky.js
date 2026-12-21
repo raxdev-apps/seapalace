@@ -39,11 +39,36 @@ export function createRain(n = 900) {
   const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({
     uniforms: U, transparent: true, depthWrite: false,
     vertexShader: `attribute float e; uniform vec3 uV,uCam,uOff; varying float a;
-      void main(){ vec3 b=vec3(70.,42.,70.); vec3 w=mod(position*b+uOff-uCam,b)-b*.5+uCam; w+=uV*e*.032; a=(1.-e)*.8+.2; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
+      void main(){ vec3 b=vec3(70.,42.,70.); vec3 w=mod(position*b+uOff-uCam,b)-b*.5+uCam; w+=uV*e*.026; a=(1.-e)*.8+.2; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
     fragmentShader: `uniform float uO; uniform vec3 uC; varying float a; void main(){ gl_FragColor=vec4(uC,uO*a);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }`
   }));
+  m.frustumCulled = false; m.renderOrder = 5; m.visible = false; return { mesh: m, U };
+}
+
+
+/* waves breaking over the quay, and chimney smoke in winter: soft points, all motion on the GPU */
+export function createSpray(pts, tex, n) {
+  const p = new Float32Array(n * 3), e = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const q = pts[(Math.random() * pts.length) | 0]; p.set([q[0] + (Math.random() - 0.5) * 2.4, 0.3, q[1] + (Math.random() - 0.5) * 2.4], i * 3); e.set([q[2], q[3], Math.random(), (q[0] * 0.13 + q[1] * 0.09) % 1], i * 4); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('e', new THREE.BufferAttribute(e, 4));
+  const U = { uT: { value: 0 }, uP: { value: 0 }, uC: { value: new THREE.Color(1, 1, 1) }, uS: { value: 400 }, map: { value: tex } };
+  const m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, vertexShader: `attribute vec4 e; uniform float uT,uP,uS; varying float a; void main(){ float c=uT*.23+e.w, k=floor(c+e.z*.12), t=fract(c+e.z*.12)*2.6; float big=fract(sin(k*12.9+e.w*78.2)*43758.5); float v=(1.6+3.6*e.z)*(.45+big)*uP; vec3 w=position; w.y+=v*t-2.6*t*t; w.xz-=e.xy*(.5+2.2*fract(e.z*7.7))*t*uP*(.4+big); a=smoothstep(0.,.12,t)*(1.-smoothstep(.7,1.5,t))*step(.2,big)*min(1.,uP); vec4 q=viewMatrix*vec4(w,1.); gl_Position=projectionMatrix*q; gl_PointSize=uS*(.07+.1*e.z+t*.26)/-q.z; a*=smoothstep(3.,9.,-q.z); if(a<.01) gl_Position=vec4(2.,2.,2.,1.); }`,
+    fragmentShader: `uniform sampler2D map; uniform vec3 uC; varying float a; void main(){ gl_FragColor=vec4(uC,smoothstep(.5,.05,length(gl_PointCoord-.5))*a*.30);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      }` }));
+  m.frustumCulled = false; m.renderOrder = 6; m.visible = false; return { mesh: m, U };
+}
+export function createSmoke(at, tex) {
+  const K = 9, n = at.length * K, p = new Float32Array(n * 3), e = new Float32Array(n * 2); at.forEach((q, j) => { for (let i = 0; i < K; i++) { p.set(q, (j * K + i) * 3); e.set([i / K, (j * 0.37) % 1], (j * K + i) * 2); } });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('e', new THREE.BufferAttribute(e, 2));
+  const U = { uT: { value: 0 }, uP: { value: 0 }, uC: { value: new THREE.Color(1, 1, 1) }, uS: { value: 400 }, uW: { value: new THREE.Vector2() }, map: { value: tex } };
+  const m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, vertexShader: `attribute vec2 e; uniform float uT,uP,uS; uniform vec2 uW; varying float a; void main(){ float t=fract(uT*.09+e.x+e.y); vec3 w=position; w.y+=t*(3.6-min(2.6,length(uW)*1.1)); w.xz+=uW*t*t*3.4+vec2(sin(t*7.+e.y*40.),cos(t*6.+e.y*31.))*.16*t; a=smoothstep(0.,.1,t)*(1.-t)*uP; vec4 q=viewMatrix*vec4(w,1.); gl_Position=projectionMatrix*q; gl_PointSize=uS*(.35+t*1.7)/-q.z; }`,
+    fragmentShader: `uniform sampler2D map; uniform vec3 uC; varying float a; void main(){ gl_FragColor=vec4(uC,smoothstep(.5,.0,length(gl_PointCoord-.5))*a*.30);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      }` }));
   m.frustumCulled = false; m.renderOrder = 5; m.visible = false; return { mesh: m, U };
 }
