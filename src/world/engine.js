@@ -57,7 +57,7 @@ export async function createEngine(el, quality, base, onStep) {
   scene.add(hemi, sun, sun.target);
 
   const sky = createSky(quality === 'low'), rain = createRain(quality === 'low' ? 420 : 900);
-  const village = buildVillage(scene), terrain = buildTerrain(TX, Q.seg), water = createWater(TX, quality);
+  const village = buildVillage(scene, TX), terrain = buildTerrain(TX, Q.seg), water = createWater(TX, quality);
   scene.add(sky.mesh, ...terrain, water.mesh, rain.mesh);
   const flora = createFlora(scene, Q.dens), post = Q.post ? createPost(renderer) : null, mirror = Q.mir ? createMirror(renderer) : null; let usePost = !!post, useMir = !!mirror; if (mirror) water.U.tM.value = mirror.rt.texture;
   const life = createLife(scene, village.mats.misc, water, village.sea);
@@ -88,10 +88,10 @@ export async function createEngine(el, quality, base, onStep) {
     go(new THREE.Vector3(6, W < H ? 62 : 50, -112), new THREE.Vector3(-22, 2, -4), 1.5); return out;
   }
   function focus(id, sheet) { // look at a building; leave room for the open panel
-    const s = SITES[id]; if (!s) return; const portrait = W < H, a = s.ry + 0.25, R = portrait ? 25 : 23;
+    const s = SITES[id]; if (!s) return; const portrait = W < H, a = s.ry + 0.25, R = portrait ? 31 : 23;
     const t = new THREE.Vector3(s.x, s.y + 1.4, s.z), dir = new THREE.Vector3(Math.sin(a), 0.72, Math.cos(a)).normalize();
     const p = t.clone().addScaledVector(dir, R);
-    if (sheet) { if (portrait) { t.y -= 5.2; p.y -= 2; } else { const side = new THREE.Vector3(dir.z, 0, -dir.x).normalize().multiplyScalar(5); t.add(side); p.add(side); } }
+    if (sheet) { if (portrait) { t.y -= 6.6; p.y -= 2; } else { const side = new THREE.Vector3(dir.z, 0, -dir.x).normalize().multiplyScalar(5); t.add(side); p.add(side); } }
     go(p, t, 0.9);
   }
   ctl.addEventListener('start', () => { tween = null; });

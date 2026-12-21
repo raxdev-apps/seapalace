@@ -1,5 +1,5 @@
 // SeaPalace service worker. The version is stamped by build.mjs.
-const V = 'sp-@v', CORE = ['./', 'game.js?v=@v', 'manifest.webmanifest', 'fonts/marcellus-400.woff2', 'fonts/figtree-500.woff2', 'fonts/figtree-600.woff2', 'fonts/figtree-700.woff2', 'icons/icon-192.png', 'map/world.json', 'map/far.webp', 'map/near.webp', 'map/leaf.webp', 'map/depth.png', 'map/depthfar.png'];
+const V = 'sp-@v', CORE = ['./', 'game.js?v=@v', 'manifest.webmanifest', 'fonts/marcellus-400.woff2', 'fonts/figtree-500.woff2', 'fonts/figtree-600.woff2', 'fonts/figtree-700.woff2', 'icons/icon-192.png', 'map/world.json', 'map/far.webp', 'map/near.webp', 'map/leaf.webp', 'map/depth.png', 'map/depthfar.png', ...['stone', 'ruin', 'plaster', 'brick', 'roof', 'quay'].map((k) => `map/mat/${k}.webp`)];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(V).then((c) => c.addAll(CORE)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x.startsWith('sp-') && x !== V).map((x) => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {

@@ -8,7 +8,7 @@ const load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch 
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: play on without saving */ } };
 
 const app = {
-  version: '0.3.0', mode: 'title', speed: 1, last: 1, held: false, modal: false,
+  version: '0.4.0', mode: 'title', speed: 1, last: 1, held: false, modal: false,
   opts: Object.assign({ sound: true, hold: true, q: guessQuality() }, load(OPT) || {}),
   bench: null, startBench, sim: null, look: () => eng.lookOut(), unlock, setSpeed, setOpt, newGame, play, onPanel, onModal
 };

@@ -10,17 +10,18 @@ let far, near; export let trees;
 const [fx, fz, fw, fh] = MAP.far, [nx, nz, nw, nh] = MAP.near;
 
 export async function loadMap(base, low, onStep) {
-  let n = 0; const tick = (v) => { onStep && onStep(++n / 6); return v; }, max = low ? 2048 : 4096;
+  let n = 0; const tick = (v) => { onStep && onStep(++n / (low ? 12 : 18)); return v; }, max = low ? 2048 : 4096;
   const bin = fetch(base + 'world.json').then((r) => { if (!r.ok) throw new Error('map ' + r.status); return r.json(); }).then((j) => { const s = atob(j.data), a = new Uint8Array(s.length); for (let i = 0; i < a.length; i++) a[i] = s.charCodeAt(i); return a; }).then(tick);
   const tex = (f) => new Promise((ok, no) => { const im = new Image(); im.onload = () => (im.decode ? im.decode().catch(() => 0) : Promise.resolve()).then(() => ok(im)); im.onerror = () => no(new Error(f)); im.src = base + f; }).then((im) => {
     let src = im; if (im.width > max) { src = document.createElement('canvas'); src.width = max; src.height = Math.round(im.height * max / im.width); src.getContext('2d').drawImage(im, 0, 0, src.width, src.height); }
     const t = new THREE.Texture(src); t.flipY = false; t.needsUpdate = true; t.anisotropy = low ? 2 : 8; return tick(t); });
   const srgb = (t) => { t.colorSpace = THREE.SRGBColorSpace; return t; };
-  const [b, tf, tn, leaf, dn, df] = await Promise.all([bin, tex('far.webp').then(srgb), tex('near.webp').then(srgb), tex('leaf.webp'), tex('depth.png'), tex('depthfar.png')]);
+  const mat = {}, names = ['stone', 'ruin', 'plaster', 'brick', 'roof', 'quay'], mats = Promise.all(names.flatMap((k) => (low ? [k] : [k, k + '_n'])).map((k) => tex('mat/' + k + '.webp').then((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.flipY = false; if (!k.endsWith('_n')) t.colorSpace = THREE.SRGBColorSpace; mat[k] = t; })));
+  const [b, tf, tn, leaf, dn, df] = await Promise.all([bin, tex('far.webp').then(srgb), tex('near.webp').then(srgb), tex('leaf.webp'), tex('depth.png'), tex('depthfar.png')]); await mats;
   const raw = unzlibSync(b), u = new Uint16Array(raw.buffer, raw.byteOffset, raw.byteLength >> 1); let o = 0;
   const un = (w, h) => { const a = new Float32Array(w * h); for (let j = 0; j < h; j++) { let v = 0; for (let i = 0; i < w; i++) { v = (v + u[o++]) & 65535; a[j * w + i] = (v / 10 - 40) / 2; } } return a; };
   far = un(FW, FH); near = un(NW, NH); trees = u.slice(o); leaf.wrapS = leaf.wrapT = THREE.RepeatWrapping; dn.anisotropy = df.anisotropy = 1; for (const t of [dn, df]) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
-  return { far: tf, near: tn, leaf, depth: dn, depthFar: df };
+  return { far: tf, near: tn, leaf, depth: dn, depthFar: df, mat };
 }
 function bil(a, w, h, x, y) { x = Math.max(0, Math.min(w - 1.001, x)); y = Math.max(0, Math.min(h - 1.001, y)); const i = x | 0, j = y | 0, f = x - i, g = y - j, k = j * w + i; return (a[k] * (1 - f) + a[k + 1] * f) * (1 - g) + (a[k + w] * (1 - f) + a[k + w + 1] * f) * g; }
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

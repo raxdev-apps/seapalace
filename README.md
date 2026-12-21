@@ -27,6 +27,8 @@ Never edit `index.html`, `game.js` or `sw.js` by hand. Edit `src/` and build.
 
 `tools/map/` holds the source geometry (OpenStreetMap, heights from Terrain Tiles) and `bake.py`, which writes `map/` and `src/world/mapdata.js`. Run it only when the map changes: `python3 tools/map/bake.py` (needs numpy, scipy, opencv, shapely). 1 game unit is 2 m, +x is west, +z is north. Keep the OpenStreetMap credit in the menu, the licence requires it. The place is never named in the game.
 
+Materials: `python3 tools/map/materials.py` downloads Poly Haven textures (CC0) and writes `map/mat/`.
+
 ## Performance rules
 
 - Static scenery is merged, repeated things are instanced. Budget: under 150 draw calls on High, 100 on Medium, 60 on Low.
