@@ -12,15 +12,18 @@ export function unlock() {
   song.g = ctx.createGain(); song.g.gain.value = 0; song.g.connect(ctx.destination); document.addEventListener('visibilitychange', () => { if (document.hidden) ctx.suspend(); else ctx.resume(); }); playSong();
 }
 /* Music: fetched only when wanted, decoded off the main thread, quieter in bad weather, with a rest between plays. */
-const song = { on: true, vol: 0.62, src: null, g: null, buf: null, busy: false };
+export const SONGS = { theme: 'Slow Tide', ljeto: 'Ljeto u uvali' };
+const song = { id: 'theme', bufs: {}, on: true, vol: 0.62, src: null, g: null, buf: null, busy: false };
 export function setMusic(v) { song.on = v; if (!ctx) return; song.g.gain.setTargetAtTime(v ? song.vol : 0, ctx.currentTime, 0.25); if (v) playSong(); else if (song.src) { const s = song.src; song.src = null; s.onended = null; s.stop(ctx.currentTime + 1.2); } }
+export function setSong(id) { if (!SONGS[id] || song.id === id) return; song.id = id; if (!ctx) return; if (song.src) { const s = song.src, g = ctx.createGain(); song.src = null; s.onended = null; s.stop(ctx.currentTime + 0.05); void g; } clearTimeout(song.w); song.n = (song.n || 0) + 1; song.busy = false; playSong(0.15); }
 async function playSong(wait = 0.6) {
-  if (!song.on || song.src || song.busy) return; song.busy = true;
+  if (!song.on || song.src || song.busy) return; song.busy = true; const id = song.id, n = song.n || 0;
   try {
-    if (!song.buf) { const r = await fetch('map/music/theme.mp3'); if (!r.ok) throw 0; const b = await r.arrayBuffer(), O = window.OfflineAudioContext || window.webkitOfflineAudioContext, dec = new O(2, 1, 32000); song.buf = await new Promise((ok, no) => { const p = dec.decodeAudioData(b, ok, no); if (p && p.catch) p.catch(no); }); }
-    if (song.on) { const s = song.src = ctx.createBufferSource(); s.buffer = song.buf; s.connect(song.g); s.onended = () => { song.src = null; playSong(14 + Math.random() * 14); }; song.g.gain.setTargetAtTime(song.vol, ctx.currentTime, 0.3); s.start(ctx.currentTime + wait); }
+    if (!song.bufs[id]) { const r = await fetch(`map/music/${id}.mp3`); if (!r.ok) throw 0; const b = await r.arrayBuffer(), O = window.OfflineAudioContext || window.webkitOfflineAudioContext, dec = new O(2, 1, 32000); song.bufs = { [id]: await new Promise((ok, no) => { const p = dec.decodeAudioData(b, ok, no); if (p && p.catch) p.catch(no); }) }; }
+    if (n !== (song.n || 0)) return;
+    if (song.on) { const s = song.src = ctx.createBufferSource(); s.buffer = song.bufs[id]; s.connect(song.g); s.onended = () => { song.src = null; playSong(14 + Math.random() * 14); }; song.g.gain.setTargetAtTime(song.vol, ctx.currentTime, 0.3); s.start(ctx.currentTime + wait); }
   } catch (e) { /* offline or unsupported: the sea is enough */ }
-  song.busy = false;
+  if (n === (song.n || 0)) song.busy = false;
 }
 export function ambience(wx, dt, hour) {
   if (!ctx || document.hidden) return; const m = MIX[wx], t = ctx.currentTime, mv = { sunny: 0.62, jugo: 0.46, bura: 0.36, storm: 0.2 }[wx]; if (mv !== song.vol) { song.vol = mv; if (song.on) song.g.gain.setTargetAtTime(mv, t, 2.5); } if (!on) return;
@@ -37,4 +40,4 @@ export const sfx = {
   warn: () => { tone(440, 0.22, 0.07, 'triangle'); tone(349, 0.32, 0.07, 'triangle', 0.24); }, thunder: () => setTimeout(() => thud(2.6, 0.7, 420), 350 + Math.random() * 900)
 };
 
-export const musicState = () => ({ ctx: ctx && ctx.state, playing: !!song.src, len: song.buf && song.buf.duration, gain: song.g && song.g.gain.value });
+export const musicState = () => ({ ctx: ctx && ctx.state, playing: !!song.src, id: song.id, len: song.bufs[song.id] && song.bufs[song.id].duration, gain: song.g && song.g.gain.value });

@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SeaPalace</title>
-<meta name="claude:search" content="SeaPalace is a 3D island tycoon and weather survival game set in a Mediterranean bay. The player runs a workshop, bike rental and tavern through a busy summer, watches the wind forecast, secures the village before storms and tries to get through the empty winter. Warm stone houses, turquoise sea, live weather. Also known as an Adriatic bay tycoon.">
-<meta name="description" content="Six months of sun, six months of storm. Run a Mediterranean bay village and keep it standing through the winter.">
+<meta name="claude:search" content="SeaPalace is a 3D island tycoon and weather survival game set in a Mediterranean bay. The player arrives as a seasonal worker, takes jobs as a waiter, grill cook or bike hand in a busy summer, saves for the empty winter and after a few seasons buys a business of their own. Warm stone houses, turquoise sea, live weather. Also known as an Adriatic bay tycoon.">
+<meta name="description" content="Six months of sun, six months of storm. Work the summer, survive the winter, and one day own the bay.">
 <meta name="theme-color" content="#0d2c3b">
 <!-- @head -->
 <style>/* @css */</style>
@@ -18,11 +18,13 @@
 <header id="hud" class="glass" hidden>
   <div class="row stats">
     <button class="cash" data-open="ledger" aria-label="Money"><b id="h-cash">€0</b><small id="h-net"></small></button>
-    <button class="stat" data-open="rep" aria-label="Reputation"><span id="h-star"></span><b id="h-rep">3.0</b></button>
-    <button class="stat" data-open="storm" aria-label="Condition of the bay"><span id="h-shield"></span><b id="h-int">100%</b></button>
+    <button class="stat own" data-open="rep" aria-label="Reputation"><span id="h-star"></span><b id="h-rep">3.0</b></button>
+    <button class="stat own" data-open="storm" aria-label="Condition of the bay"><span id="h-shield"></span><b id="h-int">100%</b></button>
+    <button class="ava" data-open="me" aria-label="You" id="h-ava"></button>
     <span class="rxslot" data-rx-slot></span>
     <button class="ib" data-open="menu" aria-label="Menu" id="h-menu"></button>
   </div>
+  <button class="life" data-open="me" aria-label="Energy and spirits"><span id="l-e"></span><i class="bar"><i id="b-e"></i></i><span id="l-w"></span><i class="bar w"><i id="b-w"></i></i></button>
   <div class="year" id="year">
     <div class="when"><b id="h-date"></b><span id="h-time"></span><em id="h-season"></em></div>
     <div class="band" id="band"><i id="needle"></i></div>
@@ -35,9 +37,12 @@
   <button id="goal" class="glass" data-open="goal"></button>
   <div id="speed" class="glass" role="group" aria-label="Game speed"></div>
 </div>
+<div id="who" class="glass" hidden></div>
+<div id="shift" class="glass" hidden></div>
 <nav id="dock" class="glass" hidden></nav>
 
 <aside id="sheet" class="glass" aria-hidden="true"><div id="sheet-in"></div></aside>
+<section id="pick" hidden></section>
 <div id="toasts" aria-live="polite"></div>
 <div id="modal" hidden></div>
 <section id="title"><div class="t-in"><h1>SeaPalace</h1><p id="t-line">Six months of sun, six months of storm.</p><div id="t-act"><div class="load"><i id="t-bar"></i></div></div></div>

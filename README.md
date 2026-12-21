@@ -31,6 +31,10 @@ Materials: `python3 tools/map/materials.py` downloads Poly Haven textures (CC0) 
 
 Music: `python3 tools/music/resort.py` (needs gcc and ffmpeg) renders the original score to `map/music/`.
 
+Languages: English is the source; `src/lang/sl.mjs` holds Slovenian and the build writes `game.sl.js`. A changed English phrase stops the build until the translation is updated.
+
+Working life balance: `node tools/career.mjs`.
+
 ## Performance rules
 
 - Static scenery is merged, repeated things are instanced. Budget: under 150 draw calls on High, 100 on Medium, 60 on Low.
