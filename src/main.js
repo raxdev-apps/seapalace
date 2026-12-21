@@ -10,7 +10,7 @@ const load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch 
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: play on without saving */ } };
 
 const app = {
-  version: '0.6.0', lang: LANG, music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
+  version: '0.6.5', lang: LANG, music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
   opts: Object.assign({ sound: true, music: true, song: 'theme', hold: true, q: guessQuality() }, load(OPT) || {}),
   bench: null, startBench, sim: null, look: () => eng.lookOut(), unlock, setSpeed, setOpt, newGame, play, pickNew: true, choose: (...a) => choose(...a), startShift: () => startShift(), endShift: (e) => endShift(e), leave: () => { ui.who(null); eng.home(); }, shift: null, ask: 0, onPanel, onModal
 };
@@ -63,7 +63,7 @@ function onModal(v) { app.modal = v; }
 function newGame() { pick(true); return; app.sim = new Sim(); wire(); if (app.mode === 'title') play(true); else { save(); setSpeed(1); ui.hud(); ui.pinState(); eng.home(); } }
 function play(fresh) {
   if (fresh || !app.sim.s.me.g) return pick(!!fresh);
-  app.mode = 'play'; ui.enter(); ui.hud(); ui.pinState(); setSpeed(1); eng.home(); save(); if (app.sim.s.over) ui.over();
+  app.mode = 'play'; view.snap = true; ui.enter(); ui.hud(); ui.pinState(); setSpeed(1); eng.home(); save(); if (app.sim.s.over) ui.over();
 }
 
 /* what the 3D view needs to know, rebuilt in place every frame (no garbage) */
@@ -94,7 +94,7 @@ function step(dt, first) {
   if (app.ask > 0 && !app.modal && !app.held) { app.ask -= dt; if (app.ask <= 0) app.ask = 0; }
   const running = app.mode === 'play' && !app.shift && !app.ask && !app.held && !app.modal && !app.bench && app.speed > 0 && !app.sim.s.over, ts = running ? app.speed : 0;
   if (running) { acc += dt * ts; let n = 0; while (acc >= SPT && n++ < 8) { acc -= SPT; app.sim.tickOnce(); if (app.modal || app.sim.s.over) { acc = 0; break; } } }
-  eng.update(dt, fill(acc / SPT, ts), first); ambience(view.wx, dt, view.hour);
+  eng.update(dt, fill(acc / SPT, ts), first); view.snap = false; ambience(view.wx, dt, view.hour);
   if (app.shift) ui.shiftFrame(eng, app.shift);
   if (app.mode === 'play') { ui.placePins(eng); if ((slow += dt) > 0.25) { slow = 0; ui.hud(); ui.pinState(); ui.needle(); ui.refresh(); } if ((popT += dt) > 0.45) { popT = 0; ui.flushPops(eng); } if ((saveT += dt) > 20) { saveT = 0; save(); } }
 }
@@ -108,7 +108,7 @@ async function boot() {
   document.getElementById('title').classList.add('boot'); document.documentElement.classList.toggle('hq', app.opts.q === 'high' && !matchMedia('(pointer:coarse)').matches);
   setSound(app.opts.sound); setMusic(app.opts.music); setSong(app.opts.song); const s = load(KEY); app.opts.ask = app.opts.ask !== false; app.sim = new Sim(s && s.v === 1 ? s : null); ui = createUI(app); wire(); ui.bar(0.3); await paint();
   try { eng = await createEngine(document.getElementById('world'), app.opts.q, 'map/', (v) => ui.bar(0.3 + v * 0.45)); } catch (e) { console.error(e); document.getElementById('t-line').textContent = (/map|fetch|webp|png/i.test(e.message) ? 'The map could not be loaded. Check the connection and reload.' : 'This device cannot show 3D graphics. Try another browser, or turn on hardware acceleration.'); document.getElementById('t-act').innerHTML = ''; return; }
-  eng.onPick = (id) => { if (app.mode !== 'play' || app.shift) return; if (id) { sfx.tap(); ui.show(id); } else { ui.hide(); if (eng.following) { ui.who(null); eng.home(); } } }; eng.onBolt = sfx.thunder; eng.onGone = () => { if (app.mode !== 'play' || app.shift) return; if (ui.open) eng.focus(ui.open, true); else { ui.who(null); eng.home(); } }; eng.onPerson = (k) => { if (app.mode === 'pick') { if (k === 'mef' || k === 'mem') ui.pickSet(k[2]); return; } if (app.mode !== 'play' || app.shift) return; sfx.tap(); ui.hide(); if (k === 'me') return ui.show('me'); ui.who(k); eng.followPerson(k); };
+  eng.onPick = (id) => { if (app.mode !== 'play' || app.shift) return; if (id === 'sea') { sfx.plop(); if (!ui.open && !eng.following) return; id = null; } if (id) { sfx.tap(); ui.show(id); } else { ui.hide(); if (eng.following) { ui.who(null); eng.home(); } } }; eng.onBolt = sfx.thunder; eng.fauna.onSight = () => { if (app.mode !== 'play' || app.shift || app.bench) return; sfx.dolphin(); const w = app.sim.cheer(4, 'dolphins'); ui.toast('Dolphins in the bay!' + (w ? ' Spirits +4' : ''), 'good'); }; eng.onGone = () => { if (app.mode !== 'play' || app.shift) return; if (ui.open) eng.focus(ui.open, true); else { ui.who(null); eng.home(); } }; eng.onPerson = (k) => { if (app.mode === 'pick') { if (k === 'mef' || k === 'mem') ui.pickSet(k[2]); return; } if (app.mode !== 'play' || app.shift) return; if (k[0] === 'c' && +k[1] >= 0) { sfx.meow(); eng.fauna.pet(+k[1]); if (app.sim.cheer(2, 'cat')) ui.toast('Spirits +2', 'good'); ui.hide(); ui.who(k); eng.followPerson(k); return; } sfx.tap(); ui.hide(); if (k === 'me') return ui.show('me'); ui.who(k); eng.followPerson(k); };
   const cv = eng.renderer.domElement; cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); save(); }); cv.addEventListener('webglcontextrestored', () => location.reload());
   ui.bar(0.8); await paint(); step(0.016, true); eng.render(); ui.bar(1); await paint();
   ui.title(s && s.v === 1 ? `${(s.day % 10) + 1} ${MONTHS[Math.floor(s.day / 10) % 12]}, year ${Math.floor(s.day / 120) + 1}` : ''); prev = performance.now();

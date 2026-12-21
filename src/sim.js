@@ -134,6 +134,7 @@ export class Sim {
     return this.done('build', `See you at ${String(Math.floor(JOBS[j].from)).padStart(2, '0')}:${JOBS[j].from % 1 ? '30' : '00'}`);
   }
   dayOff() { const m = this.s.me; if (this.s.today.worked) return this.no('Today is already behind you.'); m.off = !m.off; return this.done('tap', m.off ? 'A day by the sea' : 'Back to work'); }
+  cheer(n, key) { const t = this.s.today; t.joy = t.joy || {}; if (t.joy[key]) return false; t.joy[key] = 1; const m = this.s.me; m.will = clamp(m.will + n, 0, 100); this.emit('change'); return true; }   // small joys, once a day each
   toggle(k) { this.s.me[k] = !this.s.me[k]; return this.done('tap'); }
   /* res: result of a shift the player worked by hand, otherwise a routine day */
   finishWork(res) {

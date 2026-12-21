@@ -35,6 +35,8 @@ Languages: English is the source; `src/lang/sl.mjs` holds Slovenian and the buil
 
 Working life balance: `node tools/career.mjs`.
 
+Water: `src/world/ripples.js` runs a wave equation on the GPU (1160 x 480 on high). Traffic: `helm()` in `src/world/boats.js`; `SP.eng.life.boats.audit()` in `#test` mode lists hulls that touch.
+
 ## Performance rules
 
 - Static scenery is merged, repeated things are instanced. Budget: under 150 draw calls on High, 100 on Medium, 60 on Low.

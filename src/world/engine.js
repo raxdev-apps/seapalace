@@ -4,6 +4,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildTerrain, loadMap, height } from './terrain.js';
 import { createWater } from './water.js';
 import { createSky, createRain } from './sky.js';
+import { createRipples } from './ripples.js';
+import { createFauna } from './fauna.js';
 import { createPost, createMirror } from './post.js';
 import { buildVillage, layout, SITES, SC } from './village.js';
 import { createFlora, wind } from './flora.js';
@@ -60,7 +62,9 @@ export async function createEngine(el, quality, base, onStep) {
   const village = buildVillage(scene, TX), terrain = buildTerrain(TX, Q.seg), water = createWater(TX, quality);
   scene.add(sky.mesh, ...terrain, water.mesh, rain.mesh);
   const flora = createFlora(scene, Q.dens), post = Q.post ? createPost(renderer) : null, mirror = Q.mir ? createMirror(renderer) : null; let usePost = !!post, useMir = !!mirror; if (mirror) water.U.tM.value = mirror.rt.texture;
-  const life = createLife(scene, village.mats.misc, village.mats.halo, water, village.sea, quality === 'low');
+  const rip = createRipples(renderer, TX, quality); if (rip.ok) { water.U.tW = rip.uniform; water.mesh.material.uniforms.tW = rip.uniform; water.U.uWk.value = 1.15 / rip.size[0]; }
+  const life = createLife(scene, village.mats.misc, village.mats.halo, water, village.sea, quality === 'low', rip);
+  const fauna = createFauna(scene, village.mats.misc, water, rip, life, quality === 'low');
   { // far islands on the horizon
     const b = new Bag(), r = rng(4); for (const [x, z, s] of [[-1500, 900, 420], [-700, 1500, 500], [200, 1700, 520], [1100, 1500, 480], [-2000, 200, 380]]) for (let i = 0; i < 4; i++) { const g = new THREE.IcosahedronGeometry(1, 2); g.scale(s * (0.5 + r() * 0.6), 26 + r() * 52, s * 0.4); b.add(g, ID.clone().setPosition(x + (r() - 0.5) * s * 2.1, -8, z + (r() - 0.5) * 120), 0x5f7763); }
     const m = b.mesh(new THREE.MeshLambertMaterial({ vertexColors: true }), false, false); scene.add(m);
@@ -107,7 +111,7 @@ export async function createEngine(el, quality, base, onStep) {
   /* picking */
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let down = null, onPick = null, onPerson = null;
   renderer.domElement.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY, performance.now()]; });
-  renderer.domElement.addEventListener('pointerup', (e) => { if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8 || performance.now() - down[2] > 500) return; ndc.set((e.clientX / W) * 2 - 1, 1 - (e.clientY / H) * 2); ray.setFromCamera(ndc, cam); const who = onPerson && pickPerson(e.clientX, e.clientY); if (who) { onPerson(who); return; } const h = ray.intersectObjects(village.hit, false)[0]; onPick && onPick(h ? h.object.userData.id : null); });
+  renderer.domElement.addEventListener('pointerup', (e) => { if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8 || performance.now() - down[2] > 500) return; ndc.set((e.clientX / W) * 2 - 1, 1 - (e.clientY / H) * 2); ray.setFromCamera(ndc, cam); const who = onPerson && pickPerson(e.clientX, e.clientY); if (who) { onPerson(who); return; } const h = ray.intersectObjects(village.hit, false)[0]; if (!h) { const o = ray.ray, t = -o.origin.y / o.direction.y; if (t > 0 && t < 260) { const x = o.origin.x + o.direction.x * t, z = o.origin.z + o.direction.z * t; if (height(x, z) < -0.35) { fauna.plop(x, z); onPick && onPick('sea'); return; } } } onPick && onPick(h ? h.object.userData.id : null); });
 
   /* adaptive resolution: drops pixels before it ever drops frames */
   let acc = 0, cnt = 0, good = 0, drops = 0, before = 0, fixed = false;
@@ -153,12 +157,12 @@ export async function createEngine(el, quality, base, onStep) {
 
   /* v: view state from the game, see main.js */
   function update(dt, v, first) {
-    T += dt; phase += dt * cur.speed; frame++;
+    T += dt; phase += dt * cur.speed; frame++; simT = Math.min(0.05, simT + dt);
     if (v.wx === 'storm') { nextBolt -= dt; if (nextBolt <= 0) { flash = 1; nextBolt = 4 + Math.random() * 7; onBolt && onBolt(); } }
     flash = flash > 0.01 ? flash * Math.exp(-dt * 7) + (flash > 0.35 && Math.random() < 0.12 ? 0.25 : 0) : 0;
     water.step(dt, v.wx, first); light(v.hour, v.wx, dt, first);
     v.sx = dirV.x / Math.max(0.35, dirV.y) * 1.1; v.sz = dirV.z / Math.max(0.35, dirV.y) * 1.1; v.shadow = cur.sun; v.light = Math.min(1, 0.12 + L.lum * (0.45 + 0.55 * cur.sun));
-    life.update(dt, v, T, cur.dir, first, cam); follow(dt); if (frame % 12 === 1) flora.update(cam);
+    life.update(dt, v, T, cur.dir, first, cam, fauna); follow(dt); if (frame % 12 === 1) flora.update(cam);
     for (const id of ['konoba', 'bikes', 'workshop']) {
       const p = village.parts[id], b = v.biz[id]; p.annex.visible = b.lvl >= 3; p.tarp.visible = b.cond < 62;
       if (p.awning) { p.awning.visible = b.lvl > 0 && !b.stowed; const d = (100 - b.cond) / 100; p.awning.rotation.x = 0.26 + Math.sin(T * 9 + p.group.position.x) * 0.012 * cur.sway; p.awning.rotation.z = d * 0.2; }
@@ -171,8 +175,9 @@ export async function createEngine(el, quality, base, onStep) {
     if (Q.sh && (frame % Q.every === 0 || !sun.shadow.map)) renderer.shadowMap.needsUpdate = true;
     void sinceSun;
   }
-  const hidden = [water.mesh, sky.mesh, rain.mesh, ...life.overlays, ...village.overlays]; let mirOn = 0;
+  const hidden = [water.mesh, sky.mesh, rain.mesh, ...life.overlays, ...fauna.overlays, ...village.overlays]; let mirOn = 0, simT = 0;
   function render() {
+    rip.step(simT); simT = 0;
     if (mirror) { const calm = useMir && cur.wave < 0.7 && cam.position.y < 130; mirOn = calm ? Math.max(0, 1 - Math.max(0, cam.position.y - 90) / 40) : 0; water.U.uMir.value = mirOn; if (mirOn > 0.02) mirror.render(scene, cam, hidden); }
     if (usePost) post.render(scene, cam); else renderer.render(scene, cam);
   }
@@ -182,5 +187,5 @@ export async function createEngine(el, quality, base, onStep) {
 
   function projectAt(x, y, z, o) { tmp.set(x, y, z).project(cam); o.x = (tmp.x * 0.5 + 0.5) * W; o.y = (0.5 - tmp.y * 0.5) * H; o.on = tmp.z < 1 && Math.abs(tmp.x) < 1.05 && Math.abs(tmp.y) < 1.05; return o; }
   resize(); addEventListener('resize', resize); home(true); if (Q.sh) { renderer.shadowMap.needsUpdate = true; }
-  return { life, followPerson, workView, stageView, projectAt, get following() { return fol; }, set onPerson(f) { onPerson = f; }, set onGone(f) { onGone = f; }, fly, lookOut, gpu: () => { try { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER); } catch (e) { return 'unknown'; } }, update, render, resize, focus, home, project, adapt, renderer, scene, cam, ctl, set onPick(f) { onPick = f; }, set onBolt(f) { onBolt = f; }, get scale() { return scaleDown; }, get fx() { return [useMir && 'mirror', usePost && 'bloom', Q.sh && 'shadows'].filter(Boolean).join(', ') || 'basic'; }, calls: () => { const i = renderer.info; i.autoReset = false; i.reset(); renderer.shadowMap.needsUpdate = Q.sh > 0; render(); const r = [i.render.calls, i.render.triangles]; i.autoReset = true; return r; }, cur };
+  return { life, rip, fauna, followPerson, workView, stageView, projectAt, get following() { return fol; }, set onPerson(f) { onPerson = f; }, set onGone(f) { onGone = f; }, fly, lookOut, gpu: () => { try { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER); } catch (e) { return 'unknown'; } }, update, render, resize, focus, home, project, adapt, renderer, scene, cam, ctl, set onPick(f) { onPick = f; }, set onBolt(f) { onBolt = f; }, get scale() { return scaleDown; }, get fx() { return [useMir && 'mirror', usePost && 'bloom', Q.sh && 'shadows'].filter(Boolean).join(', ') || 'basic'; }, calls: () => { const i = renderer.info; i.autoReset = false; i.reset(); renderer.shadowMap.needsUpdate = Q.sh > 0; render(); const r = [i.render.calls, i.render.triangles]; i.autoReset = true; return r; }, cur };
 }

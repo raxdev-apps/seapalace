@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { MAP, height } from './terrain.js';
 import { rng } from './geo.js';
+import { AREA } from './ripples.js';
 
 const v4 = (a) => `vec4(${a.map((v) => v.toFixed(3)).join(',')})`;
 /* length in units (1 = 2 m) and travel direction; real deep-water speed. Only the amplitudes change with weather. */
@@ -24,7 +25,7 @@ const COMMON = `
   float shoal(float d){ return smoothstep(.1,4.5,d); }`;
 
 /* tileable ripple normals (rg), height (b) and foam cells (a) */
-function rippleTexture(n) {
+function rippleTexture(n, q0) {
   const r = rng(91), H = new Float32Array(n * n), waves = []; for (let i = 0; i < 46; i++) { const a = r() * 6.283, f = 2 + Math.pow(r(), 1.5) * 26, x = Math.round(Math.cos(a) * f), y = Math.round(Math.sin(a) * f); if (x || y) waves.push([x, y, r() * 6.283, 1 / Math.pow(Math.hypot(x, y), 1.15)]); }
   const S = Float32Array.from({ length: n }, (_, i) => Math.sin(i / n * 6.283185)); const at = (i) => S[((i % n) + n) % n];
   for (const [x, y, p, a] of waves) { const o = Math.round(p / 6.283 * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) H[j * n + i] += at(i * x + j * y + o) * a; }
@@ -35,16 +36,16 @@ function rippleTexture(n) {
     for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) for (const p of cell[((cj + v + g) % g) * g + ((ci + u + g) % g)]) { let x = Math.abs(p[0] - i), y = Math.abs(p[1] - j); if (x > n / 2) x = n - x; if (y > n / 2) y = n - y; const q = Math.hypot(x, y); if (q < m1) { m2 = m1; m1 = q; } else if (q < m2) m2 = q; }
     d[k] = Math.max(0, Math.min(255, 128 - dx * 260)); d[k + 1] = Math.max(0, Math.min(255, 128 - dy * 260)); d[k + 2] = 128 + H[j * n + i] / mx * 127; d[k + 3] = 255 * Math.max(0, 1 - Math.min(1, (Math.min(m2, 1e3) - m1) / (n * 0.05)));
   }
-  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = q0 ? 4 : 12; t.needsUpdate = true; return t;
 }
 
 export function createWater(T, q) {
-  const amp = SEA.sunny.a.slice(), phase = W.map(() => 0), rip = rippleTexture(q === 'low' ? 128 : 256), black = new THREE.DataTexture(new Uint8Array(4), 1, 1); black.needsUpdate = true;
+  const amp = SEA.sunny.a.slice(), phase = W.map(() => 0), rip = rippleTexture(q === 'low' ? 128 : 384, q === 'low'), black = new THREE.DataTexture(new Uint8Array(4), 1, 1); black.needsUpdate = true;
   const U = {
     uA: { value: amp }, uP: { value: phase }, uTime: { value: 0 }, uFoam: { value: 0 }, uRip: { value: 0.4 }, uWind: { value: new THREE.Vector2(-0.7, -0.7) }, uGlow: { value: 0 },
     uSunDir: { value: new THREE.Vector3(0.5, 0.7, 0.4) }, uSun: { value: new THREE.Color(1, 1, 1) }, uAmb: { value: new THREE.Color(1, 1, 1) }, uMurk: { value: 0 },
     uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uFogColor: { value: new THREE.Color() }, uFogDensity: { value: 0.0006 },
-    uDepth: { value: T.depth }, uDepthF: { value: T.depthFar }, tN: { value: T.near }, tF: { value: T.far }, tR: { value: rip }, tM: { value: black }, uMir: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }
+    uDepth: { value: T.depth }, uDepthF: { value: T.depthFar }, tN: { value: T.near }, tF: { value: T.far }, tR: { value: rip }, tM: { value: black }, uMir: { value: 0 }, tW: { value: black }, uWk: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }
   };
   const mat = new THREE.ShaderMaterial({
     uniforms: U, transparent: true, defines: q === 'low' ? { LOW: 1 } : {},
@@ -53,7 +54,7 @@ export function createWater(T, q) {
         for(int i=0;i<4;i++){ float f=dot(K[i],w.xz)-uP[i], c=cos(f); y+=uA[i]*(c+uA[i]*length(K[i])*.5*cos(2.*f)); m+=uA[i]; }
         vC=y/m; w.y+=y*s; vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: `${COMMON}
-      uniform float uTime,uFoam,uRip,uGlow,uFogDensity,uMurk,uMir; uniform vec2 uWind,uRes; uniform vec3 uSunDir,uSun,uAmb,uTop,uHor,uFogColor; uniform sampler2D tN,tF,tR,tM;
+      uniform float uTime,uFoam,uRip,uGlow,uFogDensity,uMurk,uMir; uniform vec2 uWind,uRes; uniform vec3 uSunDir,uSun,uAmb,uTop,uHor,uFogColor; uniform sampler2D tN,tF,tR,tM,tW; uniform float uWk;
       varying vec3 vP; varying float vC;
       vec3 bedAt(vec2 p){ vec4 a=${v4(MAP.near)}, b=${v4(MAP.far)}; vec2 u=(p-a.xy)/a.zw; vec2 e=min(u,1.-u); float k=smoothstep(0.,.03,min(e.x*2.,e.y));
         vec3 c=texture2D(tF,(p-b.xy)/b.zw).rgb; return k>0.?mix(c,texture2D(tN,u).rgb,k):c; }
@@ -68,8 +69,12 @@ export function createWater(T, q) {
         float far=1.-smoothstep(200.,1100.,dist); vec2 rp=((r1.xy-.502)*.85+(r2.xy-.502)*.5+(r3.xy-.502)*.5)*uRip*(.45+.55*open(p))*mix(.18,1.,far*far);
         // gusts: darker, rougher patches drifting with the wind
         float gust=texture2D(tR,p*.0031+w*.0016).b*.65+texture2D(tR,p*.0083-w*.002).b*.35; rp*=.55+gust*.95;
+        // up close the surface breaks into small, round wavelets
+        float cl=1.-smoothstep(10.,58.,dist); if(cl>0.){ vec4 r4=texture2D(tR,mat2(.6,.8,-.8,.6)*p*.263+w*.034), r5=texture2D(tR,p*.41-w*.027); vec4 r6=texture2D(tR,mat2(.28,.96,-.96,.28)*p*.93+w*.06); float c2=1.-smoothstep(6.,34.,dist); rp+=((r4.xy-.502)*.72+(r5.xy-.502)*.60+(r6.xy-.502)*.55*c2)*uRip*cl*(.65+.35*open(p)); }
+        // waves made by boats, swimmers and splashes
+        vec4 wk=vec4(0.); vec2 wu=(p-vec2(${AREA[0].toFixed(1)},${AREA[1].toFixed(1)}))/vec2(${AREA[2].toFixed(1)},${AREA[3].toFixed(1)}); if(uWk>0.&&wu.x>0.&&wu.x<1.&&wu.y>0.&&wu.y<1.){ wk=texture2D(tW,wu); vec2 wo=vec2(uWk,uWk*${(AREA[2] / AREA[3]).toFixed(4)}); float gx=texture2D(tW,wu+vec2(wo.x,0.)).r-texture2D(tW,wu-vec2(wo.x,0.)).r, gz=texture2D(tW,wu+vec2(0.,wo.y)).r-texture2D(tW,wu-vec2(0.,wo.y)).r; vec2 wg=vec2(gx,gz)*.86; g+=wg/(1.+length(wg)*1.6); }
         vec3 n=normalize(vec3(-g.x-rp.x,1.,-g.y-rp.y));
-        float nv=max(dot(n,V),.02), F=.02+.98*pow(1.-nv,5.); F=min(F,.72);
+        float nv=max(dot(n,V),.02), F=.02+.98*pow(1.-nv,5.), Fm=.02+.98*pow(1.-max(V.y,.02),5.); F=min(mix(F,Fm*.8,.38),.66);   // many tiny facets blur the mirror: softer light and dark
 
         // light through the water: the bed fades to blue with depth
         vec2 q=p-V.xz/max(V.y,.25)*min(depth,8.)*.18+n.xz*min(depth,4.)*.55;
@@ -80,7 +85,7 @@ export function createWater(T, q) {
         bed*=1.+ca*1.7*uSunDir.y*min(1.,uSun.g);
         #endif
         vec3 light=uSun*max(uSunDir.y,.05)*.62+uAmb;
-        vec3 scat=mix(vec3(.003,.038,.100),vec3(.020,.052,.060),uMurk);
+        vec3 scat=mix(vec3(.006,.060,.108),vec3(.020,.052,.060),uMurk);
         vec3 col=bed*light*exp(-sig*path)*.78+scat*light*(1.-exp(-(sig+vec3(.02,.035,.03))*path*.85));
         // sun glowing through thin crests
         col+=vec3(.01,.11,.095)*uSun*pow(max(dot(V,-uSunDir),0.)*.5+.5,3.)*max(0.,vC)*min(1.,uA[1]*3.+uA[2])*s*.6;
@@ -92,12 +97,20 @@ export function createWater(T, q) {
         vec3 H=normalize(uSunDir+V); float nh=max(dot(n,H),0.), a=mix(.0016,.010,smoothstep(40.,700.,dist))+uRip*.0022, dn=nh*nh*(a-1.)+1.;
         col+=uSun*min(26.,a/(3.1416*dn*dn))*(.02+.98*pow(1.-max(dot(H,V),0.),5.))*step(0.,uSunDir.y)*.9;
 
+        // air in the wake turns the water turquoise before the foam is gone
+        float air=smoothstep(.02,.7,wk.b); col=mix(col,vec3(.075,.33,.36)*light,air*.42);
         // foam: broken crests, wind streaks, wash along rocks and quay
         float fo=0., cell=texture2D(tR,p*.055+w*.006+n.xz*.05).a, fine=texture2D(tR,p*.21-w*.01).b;
         if(uFoam>.01){ float patchy=smoothstep(.42,.72,gust*.6+r1.b*.4); float cr=smoothstep(.45,1.05,vC+(r1.b-.5)*1.1+uFoam*.12); fo=cr*patchy*smoothstep(.25,.85,cell*.55+fine*.65)*uFoam*open(p)*shoal(depth)*1.5;
           vec2 sd=normalize(uWind), st=vec2(dot(p,sd)*.012,dot(p,vec2(-sd.y,sd.x))*.17); float sk=texture2D(tR,st*vec2(.55,.62)+vec2(uTime*.013,0.)).b*.6+texture2D(tR,st*vec2(1.3,1.7)+vec2(uTime*.03,.3)).b*.4; fo+=smoothstep(.54,.80,sk)*(.35+.65*patchy)*(.5+.5*fine)*smoothstep(.55,1.,uFoam)*.34*open(p); }
-        float swash=depth+sin(uTime*.8+r1.b*7.)*.22*(.35+uA[0]+uA[1]*2.+uA[2]*2.), rollers=sin(depth*3.1+uTime*1.15+r1.b*5.)*.5+.5;
-        float sh=(1.-smoothstep(.05,.75+uFoam*.9,swash))*smoothstep(.22,.75,cell*.5+fine*.6)+pow(rollers,7.)*(1.-smoothstep(.3,1.7+uFoam*2.5,depth))*smoothstep(.45,.75,fine*.6+cell*.4)*(.22+uFoam*.7); fo+=sh*(.42+uFoam*.6);
+        // the sea breathing on the shore: a run-up line and one or two soft folds behind it
+        float sway=texture2D(tR,p*.012).b*7., run=.09+(.11+.16*uA[0]+.25*uA[1]+.3*uA[2])*(.5+.5*sin(uTime*.62+sway)), lace=smoothstep(.20,.72,cell*.55+fine*.55);
+        float edge=(1.-smoothstep(run*.55,run+.10,depth))*(.55+.45*lace), fold=fract(depth*.62+uTime*.085+sway*.12), ridge=smoothstep(.36,.5,fold)*(1.-smoothstep(.5,.62,fold))*smoothstep(.12,.4,depth)*(1.-smoothstep(.9+uFoam,2.1+uFoam*2.5,depth));
+        fo+=edge*(.80+uFoam*.5)+ridge*lace*(.16+uA[1]*.9+uFoam*.6);
+        // wake: churned and bright when fresh, then lace, then thin threads
+        float wn=texture2D(tR,p*.083+n.xz*.02).a*.42+texture2D(tR,mat2(.8,.6,-.6,.8)*p*.21).a*.33+texture2D(tR,p*.37).b*.34, wf=clamp(wk.b,0.,1.);
+        float lc=smoothstep(.98-wf*.62,1.34-wf*.40,wn+wf*.18)*smoothstep(0.,.22,wf); fo+=lc*(.30+.55*wf)+smoothstep(.25,1.3,wk.a)*(.32+.42*fine);
+        fo+=smoothstep(.035,.16,wk.r)*(1.-smoothstep(.3,1.6,depth))*lace*.7;
         col=mix(col,vec3(.86,.90,.92)*light*.95,clamp(fo,0.,.94));
 
         col+=vec3(1.,.36,.09)*uGlow*exp(-depth*.5)*(1.-smoothstep(.4,7.,depth))*(.02+.20*pow(r1.b,2.))*(1.-smoothstep(48.,62.,p.x))*(1.-smoothstep(120.,260.,length(p-vec2(-20.,-20.))));

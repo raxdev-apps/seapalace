@@ -13,7 +13,7 @@ with sync_playwright() as p:
         pg = c.new_page(); pg.on('console', lambda m: m.type in ('error', 'warning') and 'GPU stall' not in m.text and print('  console:', m.text[:600])); pg.on('pageerror', lambda e: print('  PAGEERROR', e.stack[:900]))
         pg.goto('http://127.0.0.1:8123/index.html#test'); pg.wait_for_function('window.SP', timeout=150000, polling=500); pg.evaluate('SP.app.frozen=true')
         for j in [j for j in JOBS if j['v'] == view]:
-            r = pg.evaluate("(js)=>{const {app,eng,ui,step}=SP;const settle=(n=1)=>{for(let i=0;i<n;i++)step(0.016,true);};const r=eval(js);step(0.016,true);step(1.2);ui.hud();ui.pinState();ui.placePins(eng);eng.render();return r===undefined?null:JSON.stringify(r)}", j.get('js', ''))
+            r = pg.evaluate("(js)=>{const {app,eng,ui,step,view}=SP;const settle=(n=1)=>{for(let i=0;i<n;i++)step(0.016,true);};const r=eval(js);step(0.016,true);step(1.2);ui.hud();ui.pinState();ui.placePins(eng);eng.render();return r===undefined?null:JSON.stringify(r)}", j.get('js', ''))
             pg.wait_for_timeout(700)
             pg.screenshot(path=f"shots/{j['n']}.png"); print(j['n'], r or '')
     b.close()

@@ -15,7 +15,7 @@ function street(t, off) { const k = Math.max(0, Math.min(0.9999, t)) * (ST.lengt
 const MAXB = 40, PS = 0.66;
 
 const SKINS = [0xf0c8a4, 0xe2b48c, 0xc98f66, 0xf6d6b8, 0x9c6844, 0x6f4730];
-export function createLife(scene, mat, halo, water, sea, few) {
+export function createLife(scene, mat, halo, water, sea, few, rip) {
   const r = rng(314), inst = (bag, n, cast = true) => { const m = new THREE.InstancedMesh(bag.geo(), mat, n); m.castShadow = cast; m.frustumCulled = false; m.matrixAutoUpdate = false; m.count = 0; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; };
   const set = (m, i, x, y, z, ry, s = 1, sy = s) => { const a = m.instanceMatrix.array, o = i * 16, c = Math.cos(ry), n = Math.sin(ry); a[o] = c * s; a[o + 1] = 0; a[o + 2] = -n * s; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = sy; a[o + 6] = 0; a[o + 7] = 0; a[o + 8] = n * s; a[o + 9] = 0; a[o + 10] = c * s; a[o + 11] = 0; a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1; };
 
@@ -45,15 +45,12 @@ export function createLife(scene, mat, halo, water, sea, few) {
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: blend, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40,
       vertexShader: 'attribute vec4 a,b; varying vec2 u; varying float o; varying vec2 w; void main(){ u=position.xz; o=b.z; float c=cos(a.w),s=sin(a.w); vec2 q=position.xz*b.xy; vec3 p=vec3(a.x+q.x*c+q.y*s,a.y,a.z-q.x*s+q.y*c); w=p.xz; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }', fragmentShader: fs })); m.frustumCulled = false; scene.add(m);
     return { m, a: a.array, b: b.array, n: 0, put(x, y, z, r, sx, sz, op) { if (this.n >= n) return; const i = this.n++ * 4; this.a[i] = x; this.a[i + 1] = y; this.a[i + 2] = z; this.a[i + 3] = r; this.b[i] = sx; this.b[i + 1] = sz; this.b[i + 2] = op; }, done() { g.instanceCount = this.n; a.needsUpdate = b.needsUpdate = true; this.n = 0; } }; };
-  const shade = flat(130, 'varying vec2 u; varying float o; varying vec2 w; void main(){ float d=dot(u,u); gl_FragColor=vec4(0.,.012,.03,o*(1.-smoothstep(.15,1.,d))); }', {}, THREE.NormalBlending), WU = { t: { value: water.rip }, T: { value: 0 }, L: { value: 1 } };
-  const wake = flat(34, `varying vec2 u; varying float o; varying vec2 w; uniform sampler2D t; uniform float T,L; void main(){ float k=1.-(u.y*.5+.5), x=abs(u.x); // k: 0 at the stern, 1 at the tail
-    float n=texture2D(t,w*.11+T*.01).b*.6+texture2D(t,w*.37).b*.4, arm=1.-smoothstep(0.,.16+.1*k,abs(x-.10-k*.72)), core=1.-smoothstep(.05,.22+.1*k,x); float f=(arm*.7*(1.-k)+core*(1.-smoothstep(.1,.75,k)))*smoothstep(.34,.66,n+.12*(1.-k)); gl_FragColor=vec4(vec3(.85,.9,.93)*L,clamp(f*o,0.,.9));
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-    }`, WU, THREE.NormalBlending);
-  shade.m.renderOrder = 2; wake.m.renderOrder = 3; const last = new Map();
-  const trail = (key, x, z, L, Wd, dt) => { let q = last.get(key); if (!q) last.set(key, q = { x, z, s: 0, d: 0 }); const v = dt > 0 ? Math.min(30, Math.hypot(x - q.x, z - q.z) / dt) : 0; q.s += (Math.min(1, v / 6) - q.s) * Math.min(1, dt * 2); if (v > 0.2) q.d = Math.atan2(x - q.x, z - q.z); q.x = x; q.z = z; if (q.s > 0.04) { const len = L * (1.1 + q.s * 1.3); wake.put(x - Math.sin(q.d) * (len + L * 0.1), 0.1, z - Math.cos(q.d) * (len + L * 0.1), q.d, Wd * 2.6, len, q.s); } };
-  const boats = createBoats(scene, mat, halo, water, sea, { shade, trail }, few);
+  const shade = flat(130, 'varying vec2 u; varying float o; varying vec2 w; void main(){ float d=dot(u,u); gl_FragColor=vec4(0.,.012,.03,o*(1.-smoothstep(.15,1.,d))); }', {}, THREE.NormalBlending);
+  shade.m.renderOrder = 2; const last = new Map(), movers = [];
+  /* a hull moving through the water: the water itself remembers where it went (ripples.js) */
+  const trail = (key, x, z, L, Wd, dt) => { let q = last.get(key); if (!q) last.set(key, q = { x, z, s: 0, d: 0 }); const jump = Math.hypot(x - q.x, z - q.z), v = dt > 0 && jump < 3 ? Math.min(30, jump / dt) : 0; q.s += (v - q.s) * Math.min(1, dt * 3); if (v > 0.25) q.d = Math.atan2(x - q.x, z - q.z); q.x = x; q.z = z; if (q.s > 0.3) { rip.hull(x, z, q.d, Wd * 0.62, L * 0.5, q.s, dt); if (q.s > 3 && movers.length < 24) movers.push([x, z, Math.min(1, q.s / 9) * Math.min(1.6, L / 7)]); } };
+  const EDGE = Float32Array.from({ length: 121 }, (_, i) => { let q = 2.7; for (; q > 0.5; q -= 0.12) { const p = street(i / 120, q + 0.35); if (height(p.x, p.z) > 0.16) break; } return q; }), side = (t, R) => Math.min(R, EDGE[Math.round(Math.max(0, Math.min(1, t)) * 120)]);   // how far toward the water people can walk
+  const t0b = performance.now(); const boats = createBoats(scene, mat, halo, water, sea, { shade, trail, movers }, few); boats.ms = Math.round(performance.now() - t0b);
   let shown = { t: -1, c: -1 };
   const yA = Array.from({ length: 241 }, (_, i) => { const p = street(i / 240, 1.2); return groundAt(p.x, p.z) + 0.03; }), yAt = (t) => { const k = Math.max(0, Math.min(239.99, t * 240)), i = k | 0; return yA[i] + (yA[i + 1] - yA[i]) * (k - i); };
 
@@ -80,9 +77,9 @@ export function createLife(scene, mat, halo, water, sea, few) {
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.43, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffbe62, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); ring.visible = false; ring.renderOrder = 3; scene.add(ring);
 
   return {
-    boats, P, PLACES, me, pier, stage: { a: pier[0], b: pier[1] }, overlays: [shade.m, wake.m, smoke, ring, ...boats.overlays],
+    boats, P, PLACES, me, pier, stage: { a: pier[0], b: pier[1] }, overlays: [shade.m, smoke, ring, ...boats.overlays],
     /* v: view state from main.js */
-    update(dt, v, T, wind, first, cam) {
+    update(dt, v, T, wind, first, cam, fauna) {
       P.begin(cam); const mv = v.me || {}, S = mv.shift, J = mv.job, on = mv.on;   // on: the player is at work right now
       const pl = mv.g ? PLAYER[mv.g] : null, wl = pl && J ? (mv.cl === J + mv.g ? mv.lk : (mv.cl = J + mv.g, mv.lk = WORK[J](pl))) : pl;
       if (v.stage) for (const [i, g] of [[0, 'f'], [1, 'm']]) { const p = pier[i], sel = v.stage === g; P.put('me' + g, p.x, p.y, p.z, 0.1, sel ? ACT.wave : 0, T * 4 + i * 2, 0, PLAYER[g]); if (sel) { ring.visible = true; ring.position.set(p.x, p.y + 0.02, p.z); } }
@@ -123,10 +120,10 @@ export function createLife(scene, mat, halo, water, sea, few) {
       for (let i = 0; i < walk; i++) {
         const a = agents[i]; if (a.stop > 0) a.stop -= dt; else { a.o += a.v * dt; if (Math.random() < dt * 0.03) { a.stop = 2 + Math.random() * 5; a.act = Math.random() < 0.35 ? ACT.photo : 0; } }
         if (a.o > 0.98) a.v = -Math.abs(a.v); else if (a.o < 0.02) a.v = Math.abs(a.v);
-        const p = street(a.o, a.R), st = a.stop > 0, g = Math.sign(a.v), ry = st ? a.ph : Math.atan2(p.tx * g, p.tz * g); P.put('w' + i, p.x, yAt(a.o), p.z, ry, st ? a.act : ACT.walk, T * 6.6 + a.ph * 5, 1, a.l, 0, a.s);
+        const p = street(a.o, a.q = a.q === undefined ? side(a.o, a.R) : a.q + (side(a.o, a.R) - a.q) * Math.min(1, dt * 2)), st = a.stop > 0, g = Math.sign(a.v), ry = st ? a.ph : Math.atan2(p.tx * g, p.tz * g); P.put('w' + i, p.x, yAt(a.o), p.z, ry, st ? a.act : ACT.walk, T * 6.6 + a.ph * 5, 1, a.l, 0, a.s);
       }
       { const bn = Math.round(v.beach * 28); for (let i = 0; i < bn; i++) { const p = beach[i]; if (i % 4 === 3) continue; const sit = i % 5 === 1; P.put('b' + i, p.x - Math.sin(p.ry) * (sit ? 0 : 0.02), p.y + (sit ? 0.0 : 0.03), p.z - Math.cos(p.ry) * (sit ? 0 : 0.02), p.ry, sit ? ACT.edge : ACT.lie, T * 3 + i, 0, lying[i]); } }
-      v.clear = S && J === 'bikes' ? stand.home : null; boats.update(dt, v, T, wind, person, first); shade.done(); wake.done(); WU.T.value = T; WU.L.value = v.light; P.end();
+      v.clear = S && J === 'bikes' ? stand.home : null; boats.update(dt, v, T, wind, person, first); fauna.update(dt, v, T, wind, P, LOOKS, shade); shade.done(); P.end(); movers.length = 0;
 
       const bn = Math.round(v.beach * 28), uo = !(S && J === 'waiter'); para.visible = uo;
       if (shown.t !== v.tables || shown.c !== bn) {

@@ -2,7 +2,7 @@
    same as a still one. Two levels of detail share the same skeleton. Model is in metres, facing +z. */
 import * as THREE from 'three';
 
-export const ACT = { idle: 0, walk: 1, sit: 2, eat: 3, grill: 4, pump: 5, ride: 6, lie: 7, photo: 8, hammer: 9, wave: 10, edge: 11, note: 12 };
+export const ACT = { idle: 0, walk: 1, sit: 2, eat: 3, grill: 4, pump: 5, ride: 6, lie: 7, photo: 8, hammer: 9, wave: 10, edge: 11, note: 12, swim: 13, jump: 14 };
 const SKIN = [0xf0c8a4, 0xe2b48c, 0xc98f66, 0xf6d6b8, 0x9c6844, 0x6f4730], HAIR = [0x2a1d16, 0x4a3122, 0x7a5230, 0xc79a5a, 0x1b1a1c, 0x9b9a98];
 const KIT = 0.54;   // metres to world units, a touch above life size so people read from the air
 
@@ -55,6 +55,8 @@ const HEAD = `attribute vec3 bone; attribute vec4 aPose,aTop,aLow,aLook; vec3 pP
     else if(A<9.5){ float u=pow(.5+.5*sin(w*1.7),3.); ln=.3; sR=-1.9+1.25*u; eR=-.75; sL=-.75; eL=-.6; hL=-.3; kL=.3; hd=.25; }
     else if(A<10.5){ sR=-2.75; eR=-.35; hd=.03*sin(w*.5); ln=-.02; }
     else if(A<11.5){ hL=-1.45; hR=-1.45; kL=1.25+.22*sin(w*.35); kR=1.25-.22*sin(w*.35); dy=-.86; ln=-.12; sL=.42; sR=.42; eL=-.1; eR=-.1; }
+    else if(A>12.5&&A<13.5){ sL=-1.6-1.5*s; sR=-1.6+1.5*s; eL=-.35-.35*c; eR=-.35+.35*c; hL=.12*sin(w*2.4); hR=-hL; kL=.15; kR=.15; hd=-.55; fl=2.; }
+    else if(A>13.5){ sL=-2.5; sR=-2.5; eL=-.3; eR=-.3; ot=-.5; hL=-1.15*m; hR=-.8*m; kL=1.5*m; kR=1.2*m; ln=.12; }
     else { sL=-.75; eL=-1.35; sR=-.7+.05*sin(w*2.6); eR=-1.5; ot=-.14; hd=.3; ln=.06; }
     if(aLook.z>.5&&A<1.5){ sR=-.55; eR=-1.75; ot=.16; }
     pP=position; pN=normal; float F=bone.z, fem=aLook.x;
@@ -63,7 +65,7 @@ const HEAD = `attribute vec3 bone; attribute vec4 aPose,aTop,aLow,aLook; vec3 pP
     if(B>5.5&&B<9.5){ bool R=B>7.5; if(B==7.||B==9.) rx(vec2(.49,0.),R?kR:kL); rx(vec2(.9,0.),R?hR:hL); }
     else { if(B>1.5&&B<5.5){ bool R=B>3.5; float sd=R?-1.:1.; if(B==3.||B==5.) rx(vec2(1.14,0.),R?eR:eL); rx(vec2(1.4,0.),R?sR:sL); rz(vec2(sd*.19,1.4),sd*(ot+(A>9.5&&A<10.5&&R?-.25-.3*sin(w*1.6):0.))); if(A>9.5&&A<10.5&&R) pP.x-=.02; }
       if(B==1.) rx(vec2(1.5,0.),hd); if(B>9.5) pP.y+=.012*abs(s)*m; rx(vec2(.94,0.),ln); }
-    pP.y+=dy; if(fl>.5){ rx(vec2(0.,0.),-1.5708); pP.y+=.13; pP.z+=.85; } }
+    pP.y+=dy; if(fl>1.5){ rx(vec2(1.1,0.),1.42); pP.y-=1.12; } else if(fl>.5){ rx(vec2(0.,0.),-1.5708); pP.y+=.13; pP.z+=.85; } }
   const vec3 SK[6]=vec3[6](${lin(SKIN)}); const vec3 HR[6]=vec3[6](${lin(HAIR)});
   vec3 tint(vec3 c){ float S=bone.y; vec3 k=SK[int(aTop.w+.5)]; return S<.5?c:S<1.5?aTop.rgb:S<2.5?aLow.rgb:S<3.5?k:S<4.5?HR[int(aLow.w+.5)]:S<5.5?(aLook.w>.5?k:aLow.rgb):(has(8.)?aTop.rgb:k); }`;
 
@@ -91,6 +93,8 @@ export function createPeople(scene, few) {
       if (n < MAX) { keys[n] = key; pos[n * 3] = x; pos[n * 3 + 1] = y + 0.5; pos[n * 3 + 2] = z; n++; } return true;
     },
     end() { for (const s of sets) { s.m.count = s.k; s.m.visible = s.k > 0; if (s.k) { s.m.instanceMatrix.needsUpdate = true; for (const a of s.a) a.needsUpdate = true; } } },
+    /* something to tap that is drawn elsewhere, like a cat */
+    note(key, x, y, z) { if (n < MAX) { keys[n] = key; pos[n * 3] = x; pos[n * 3 + 1] = y; pos[n * 3 + 2] = z; n++; } },
     find(key) { for (let i = 0; i < n; i++) if (keys[i] === key) return i; return -1; }, tris: () => sets.map((s) => s.m.geometry.attributes.position.count / 3)
   };
 }
