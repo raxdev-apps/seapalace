@@ -13,7 +13,7 @@ const PICK = { // game business -> real plot
   workshop: { at: [734, 263], h: 3.4, shutter: 0x6b5140, floors: 1, stone: 1 },
   apartments: { at: [586, 291], h: 8.8, shutter: 0x3f7a63, floors: 3, stone: 1 }
 };
-const PLASTER = [0xf6eedd, 0xfdf6e6, 0xf0dcbc, 0xf4e6cc, 0xe9b892, 0xf8f1e4], STONE = [0xd9ccb2, 0xcfc1a6, 0xe2d6bd], ROOF = [0xe08048, 0xd6703c, 0xea9058, 0xc96a3e, 0xde7a46], SHUT = [0x3f7a63, 0x3f7391, 0x8d5f3e, 0x5b7f4a, 0xe8e2d4, 0x6b4a33];
+const PLASTER = [0xf6eedd, 0xfdf6e6, 0xf0dcbc, 0xf4e6cc, 0xe9b892, 0xf8f1e4], STONE = [0xd9ccb2, 0xcfc1a6, 0xe2d6bd], ROOF = [0xcc7f55, 0xc26f49, 0xd58d66, 0xb4694a, 0xcb7a54], SHUT = [0x3f7a63, 0x3f7391, 0x8d5f3e, 0x5b7f4a, 0xe8e2d4, 0x6b4a33];
 const LIME = 0xe9dfcd, DARK = 0x2a2420;
 export const SITES = {}; let houses = [];
 export const palace = { x: toG(573, 193)[0], z: toG(573, 193)[1], ry: 0 };
@@ -97,10 +97,10 @@ export function buildVillage(scene) {
 
   // waterside terraces: tiled, straw or canvas roofs on posts
   const coast = MAP.coast, sea = (i) => { const a = coast[Math.max(0, i - 1)], b = coast[Math.min(coast.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; let nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; if (height(coast[i][0] + nx * 5, coast[i][1] + nz * 5) > height(coast[i][0] - nx * 5, coast[i][1] - nz * 5)) { nx = -nx; nz = -nz; } return [nx, nz]; };
-  const shade = [0xe08048, 0xcdb68a, 0xe08048, 0xf0b93c, 0xd8c7a0]; let last = -9; const terr = [];
+  const shade = [0xcc7f55, 0xcdb68a, 0xcc7f55, 0xf0b93c, 0xd8c7a0]; let last = -9; const terr = [];
   for (let i = 6; i < coast.length - 4; i++) { const [cx, cz] = coast[i]; if (i - last < 5 || r() < 0.45) continue; const [nx, nz] = sea(i), x = cx - nx * 2.6, z = cz - nz * 2.6;
     if (height(x, z) > 0.6 || Math.hypot(x - 5, z + 33) < 11 || Math.hypot(x - palace.x, z - palace.z) < 14 || houses.some((h) => Math.hypot(h.x - x, h.z - z) < Math.max(h.w, h.d) * SC * 0.62 + 2.2) || ['konoba', 'bikes', 'boats'].some((k) => Math.hypot(SITES[k].x - x, SITES[k].z - z) < 11)) continue;
-    last = i; const ry = Math.atan2(nx, nz), m = M(x, QUAY_Y, z, ry), w = 5 + r() * 3.5, c = shade[(r() * 5) | 0], bag = c === 0xe08048 ? B.roof : B.misc; terr.push([x, z]);
+    last = i; const ry = Math.atan2(nx, nz), m = M(x, QUAY_Y, z, ry), w = 5 + r() * 3.5, c = shade[(r() * 5) | 0], bag = c === 0xcc7f55 ? B.roof : B.misc; terr.push([x, z]);
     bag.quad(V(-w / 2, 1.35, 1.9), V(w / 2, 1.35, 1.9), V(w / 2, 1.85, -1.7), V(-w / 2, 1.85, -1.7), m, c, 1.1); B.misc.quad(V(w / 2, 1.34, 1.9), V(-w / 2, 1.34, 1.9), V(-w / 2, 1.84, -1.7), V(w / 2, 1.84, -1.7), m, 0x8f7a5c);
     for (const a of [-1, 0, 1]) for (const b of [-1, 1]) B.misc.box(0.1, b > 0 ? 1.36 : 1.8, 0.1, a * (w / 2 - 0.2), 0, b * 1.6, m, 0x7a5a3c);
     for (let k = 0; k < 6; k++) B.misc.box(0.55, 0.4, 0.55, -w / 2 + 0.8 + (k % 3) * (w - 1.6) / 2, 0, k > 2 ? 0.8 : -0.7, m, k % 2 ? 0xf6efe0 : 0xb98a5e); }
@@ -114,7 +114,7 @@ export function buildVillage(scene) {
   for (let i = 5; i < coast.length - 3; i += 5) { const [nx, nz] = sea(i), x = coast[i][0] - nx * 0.7, z = coast[i][1] - nz * 0.7; if (height(x, z) < 0.6) lamp(x, QUAY_Y, z); }
 
   const tex = { stone: stoneTex(), roof: roofTex(), glow: glowTex() }, L = (map) => new THREE.MeshLambertMaterial({ vertexColors: true, map: map || null });
-  const mats = { misc: L(), glow: new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x33424d }), halo: new THREE.PointsMaterial({ map: tex.glow, color: 0xff9030, size: 3, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), disc: new THREE.MeshBasicMaterial({ map: tex.glow, color: 0xff7d22, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }) };
+  const mats = { misc: L(), glow: new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x33424d }), halo: new THREE.PointsMaterial({ map: tex.glow, color: 0xffb36b, size: 3, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), disc: new THREE.MeshBasicMaterial({ map: tex.glow, color: 0xffa552, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }) };
   const mWall = L(tex.stone), mRoof = L(tex.roof);
 
   const parts = {};
@@ -132,5 +132,5 @@ export function buildVillage(scene) {
   const discs = disc.mesh(mats.disc, false, false); discs.renderOrder = 2; scene.add(discs);
   const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(halo, 3)); const halos = new THREE.Points(hg, mats.halo); halos.renderOrder = 4; halos.matrixAutoUpdate = false; scene.add(halos);
   const hit = Object.entries(SITES).map(([id, s]) => { const m = new THREE.Mesh(new THREE.BoxGeometry((s.w + 1) * SC, (s.h + 2.4) * SC, (s.d + 3) * SC)); m.position.set(s.x, s.y + (s.h / 2 + 1) * SC, s.z); m.rotation.y = s.ry; m.updateMatrixWorld(); m.userData.id = id; return m; });
-  return { mats, parts, hit, tex, sea };
+  return { mats, parts, hit, tex, sea, overlays: [discs, halos] };
 }

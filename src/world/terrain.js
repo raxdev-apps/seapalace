@@ -15,7 +15,8 @@ export async function loadMap(base, low, onStep) {
   const tex = (f) => new Promise((ok, no) => { const im = new Image(); im.onload = () => (im.decode ? im.decode().catch(() => 0) : Promise.resolve()).then(() => ok(im)); im.onerror = () => no(new Error(f)); im.src = base + f; }).then((im) => {
     let src = im; if (im.width > max) { src = document.createElement('canvas'); src.width = max; src.height = Math.round(im.height * max / im.width); src.getContext('2d').drawImage(im, 0, 0, src.width, src.height); }
     const t = new THREE.Texture(src); t.flipY = false; t.needsUpdate = true; t.anisotropy = low ? 2 : 8; return tick(t); });
-  const [b, tf, tn, leaf, dn, df] = await Promise.all([bin, tex('far.webp'), tex('near.webp'), tex('leaf.webp'), tex('depth.png'), tex('depthfar.png')]);
+  const srgb = (t) => { t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const [b, tf, tn, leaf, dn, df] = await Promise.all([bin, tex('far.webp').then(srgb), tex('near.webp').then(srgb), tex('leaf.webp'), tex('depth.png'), tex('depthfar.png')]);
   const raw = unzlibSync(b), u = new Uint16Array(raw.buffer, raw.byteOffset, raw.byteLength >> 1); let o = 0;
   const un = (w, h) => { const a = new Float32Array(w * h); for (let j = 0; j < h; j++) { let v = 0; for (let i = 0; i < w; i++) { v = (v + u[o++]) & 65535; a[j * w + i] = (v / 10 - 40) / 2; } } return a; };
   far = un(FW, FH); near = un(NW, NH); trees = u.slice(o); leaf.wrapS = leaf.wrapT = THREE.RepeatWrapping; dn.anisotropy = df.anisotropy = 1; for (const t of [dn, df]) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
@@ -38,9 +39,9 @@ function groundMat(T) {
     s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <project_vertex>', 'vW=(modelMatrix*vec4(transformed,1.)).xyz;\n#include <project_vertex>');
     s.fragmentShader = 'varying vec3 vW; uniform sampler2D tF,tN,tL; uniform vec4 rF,rN;\n' + s.fragmentShader.replace('#include <map_fragment>', `
       vec2 a=(vW.xz-rF.xy)/rF.zw, b=(vW.xz-rN.xy)/rN.zw; vec3 g=texture2D(tF,a).rgb;
-      float fo=smoothstep(-.01,.06,g.g-g.r); float d=texture2D(tL,vW.xz*.033).r*1.42; g*=mix(1.,d,fo*.75);
+      float fo=smoothstep(-.002,.022,g.g-g.r); float d=texture2D(tL,vW.xz*.033).r*1.42; g*=mix(1.,d*d,fo*.75);
       vec2 q=min(b,1.-b); float k=smoothstep(0.,.03,min(q.x*2.,q.y)); if(k>0.) g=mix(g,texture2D(tN,b).rgb,k);
-      g=pow(g,vec3(1.32))*1.06; g=max(vec3(0.),mix(vec3(dot(g,vec3(.3,.59,.11))),g,1.28)); g*=mix(1.,.74,fo); diffuseColor.rgb*=g;`);
+      g=max(vec3(0.),mix(vec3(dot(g,vec3(.3,.59,.11))),g,1.12)); g*=mix(1.,.86,fo); diffuseColor.rgb*=g;`);
   };
   return m;
 }

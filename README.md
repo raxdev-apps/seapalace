@@ -29,7 +29,7 @@ Never edit `index.html`, `game.js` or `sw.js` by hand. Edit `src/` and build.
 
 ## Performance rules
 
-- Static scenery is merged, repeated things are instanced. Budget: under 100 draw calls.
+- Static scenery is merged, repeated things are instanced. Budget: under 150 draw calls on High, 100 on Medium, 60 on Low.
 - Wind, waves and rain run on the GPU. No objects are created per frame.
 - The simulation runs in fixed ticks and does not depend on frame rate.
 - Resolution adapts when a device cannot keep up.

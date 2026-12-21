@@ -62,6 +62,18 @@ export function createLife(scene, mat, water, sea) {
   const yacht = B((b) => { hull(b, 19, 5, 1.7, 0xfbfaf6, 0xb98a5e); b.box(3.7, 1.2, 10, 0, 1.5, -1.4, ID, 0xffffff); b.box(3.76, 0.5, 9.4, 0, 1.95, -1.4, ID, 0x24323d); b.box(3, 1.1, 5.6, 0, 2.7, -1.4, ID, 0xffffff); b.box(3.06, 0.45, 5.2, 0, 3.1, -1.4, ID, 0x24323d); b.box(1.6, 0.12, 2.6, 0, 4, -1.6, ID, 0xffffff); b.box(0.08, 1.3, 0.08, 0, 4, -1.6, ID, 0xd0d4d8); });
   const yach = { mesh: yacht, at: [-150, 74, 0.9], from: [-900, 90], p: 0 };
 
+  const flat = (n, fs, U, blend) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1]), 3)); g.setIndex([0, 2, 1, 0, 3, 2]); const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), b = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute('a', a); g.setAttribute('b', b); g.instanceCount = 0;
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: blend, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40,
+      vertexShader: 'attribute vec4 a,b; varying vec2 u; varying float o; varying vec2 w; void main(){ u=position.xz; o=b.z; float c=cos(a.w),s=sin(a.w); vec2 q=position.xz*b.xy; vec3 p=vec3(a.x+q.x*c+q.y*s,a.y,a.z-q.x*s+q.y*c); w=p.xz; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }', fragmentShader: fs })); m.frustumCulled = false; scene.add(m);
+    return { m, a: a.array, b: b.array, n: 0, put(x, y, z, r, sx, sz, op) { if (this.n >= n) return; const i = this.n++ * 4; this.a[i] = x; this.a[i + 1] = y; this.a[i + 2] = z; this.a[i + 3] = r; this.b[i] = sx; this.b[i + 1] = sz; this.b[i + 2] = op; }, done() { g.instanceCount = this.n; a.needsUpdate = b.needsUpdate = true; this.n = 0; } }; };
+  const shade = flat(70, 'varying vec2 u; varying float o; varying vec2 w; void main(){ float d=dot(u,u); gl_FragColor=vec4(0.,.012,.03,o*(1.-smoothstep(.15,1.,d))); }', {}, THREE.NormalBlending), WU = { t: { value: water.rip }, T: { value: 0 }, L: { value: 1 } };
+  const wake = flat(8, `varying vec2 u; varying float o; varying vec2 w; uniform sampler2D t; uniform float T,L; void main(){ float k=1.-(u.y*.5+.5), x=abs(u.x); // k: 0 at the stern, 1 at the tail
+    float n=texture2D(t,w*.11+T*.01).b*.6+texture2D(t,w*.37).b*.4, arm=1.-smoothstep(0.,.16+.1*k,abs(x-.10-k*.72)), core=1.-smoothstep(.05,.22+.1*k,x); float f=(arm*.7*(1.-k)+core*(1.-smoothstep(.1,.75,k)))*smoothstep(.34,.66,n+.12*(1.-k)); gl_FragColor=vec4(vec3(.85,.9,.93)*L,clamp(f*o,0.,.9));
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    }`, WU, THREE.NormalBlending);
+  shade.m.renderOrder = 2; wake.m.renderOrder = 3; const last = new Map();
+  const trail = (key, m, L, Wd, dt, y = 0) => { const p = m.position, q = last.get(key) || { x: p.x, z: p.z, s: 0 }, v = dt > 0 ? Math.min(30, Math.hypot(p.x - q.x, p.z - q.z) / dt) : 0; q.s += (Math.min(1, v / 5) - q.s) * Math.min(1, dt * 2); if (v > 0.2) q.d = Math.atan2(p.x - q.x, p.z - q.z); q.x = p.x; q.z = p.z; last.set(key, q); if (q.s > 0.04) { const len = L * 1.9, d = q.d || 0; wake.put(p.x - Math.sin(d) * (len + L * 0.1), 0.1 + y, p.z - Math.cos(d) * (len + L * 0.1), d, Wd * 2.6, len, q.s); } };
   const float = (m, x, z, ry, L, roll = 1) => { const c = Math.cos(ry), s = Math.sin(ry), f = water.at(x + s * L / 2, z + c * L / 2), a = water.at(x - s * L / 2, z - c * L / 2), l = water.at(x + c, z - s), q = water.at(x - c, z + s); m.position.set(x, (f + a) / 2, z); m.rotation.set(Math.atan2(a - f, L) * 0.9, ry, Math.atan2(l - q, 2) * 0.55 * roll, 'YXZ'); };
   const ease = (t) => t * t * (3 - 2 * t);
   let shown = { t: -1, c: -1 };
@@ -72,7 +84,7 @@ export function createLife(scene, mat, water, sea) {
   const moor = inst(mb, MB); { const R = rng(8), L = []; for (let i = 6; i < MAP.coast.length - 5; i++) { const c = MAP.coast[i], [nx, nz] = sea(i), x = c[0] + nx * 4.1, z = c[1] + nz * 4.1; if (height(x, z) > -0.8 || height(x + nx * 3, z + nz * 3) > -1 || Math.hypot(x - 2, z + 26) < 13 || Math.hypot(x - palace.x, z - palace.z) < 16 || L.some((b) => Math.hypot(b.x - x, b.z - z) < 2.7) || (i % 17) > 10) continue; L.push({ x, z, ry: Math.atan2(nx, nz), s: 0.95 + R() * 0.35, o: R() }); } L.sort((a, b) => a.o - b.o); berth.push(...L.slice(0, MB)); }
 
   return {
-    ferry,
+    ferry, overlays: [shade.m, wake.m],
     /* v: {hour, crowd 0..1, riders, parked, tables, diners, beach 0..1, sails 0..3, yacht, ferry, sheltered} */
     update(dt, v, T) {
       let n = 0;
@@ -101,7 +113,12 @@ export function createLife(scene, mat, water, sea) {
         para.count = u; para.instanceMatrix.needsUpdate = true;
       }
 
-      { const m = Math.min(berth.length, Math.round(v.moored * MB)); for (let i = 0; i < m; i++) { const b = berth[i]; set(moor, i, b.x, water.at(b.x, b.z) + Math.sin(T * 1.3 + b.o * 9) * 0.03, b.z, b.ry + Math.sin(T * 0.5 + b.o * 20) * 0.03, b.s); } moor.count = m; moor.instanceMatrix.needsUpdate = true; }
+      { const m = Math.min(berth.length, Math.round(v.moored * MB)); for (let i = 0; i < m; i++) { const b = berth[i]; set(moor, i, b.x, water.at(b.x, b.z) + Math.sin(T * 1.3 + b.o * 9) * 0.03, b.z, b.ry + Math.sin(T * 0.5 + b.o * 20) * 0.03, b.s); } moor.count = m; moor.instanceMatrix.needsUpdate = true; const so = v.shadow; for (let i = 0; i < m; i++) { const b = berth[i]; shade.put(b.x - v.sx, 0.07, b.z - v.sz, b.ry, 1.5, 3.7, 0.5 * so); }
+        for (const s of small) if (v.small) shade.put(s.x - v.sx * 0.5, 0.06, s.z - v.sz * 0.5, s.ry, 0.85, 1.8, 0.45 * so);
+        fleet.forEach((s, i) => { if (!s.mesh.visible) return; const p = s.mesh.position; shade.put(p.x - v.sx, 0.07, p.z - v.sz, s.mesh.rotation.y, 1.5, 3.7, 0.5 * so); trail('s' + i, s.mesh, 6, 1.5, dt); });
+        if (ferry.visible) { const p = ferry.position; shade.put(p.x - v.sx * 1.5, 0.07, p.z - v.sz * 1.5, ferry.rotation.y, 3.4, 8, 0.6 * so); trail('f', ferry, 13, 3.4, dt); }
+        if (yacht.visible) { const p = yacht.position; shade.put(p.x - v.sx * 2, 0.07, p.z - v.sz * 2, yacht.rotation.y, 4, 11, 0.6 * so); trail('y', yacht, 19, 3.6, dt); }
+        shade.done(); wake.done(); WU.T.value = T; WU.L.value = v.light; }
 
       for (const s of small) { const on = v.small; s.mesh.visible = on; if (on) float(s.mesh, s.x, s.z, s.ry, 2.9); }
       fleet.forEach((s, i) => { const go = i < v.sails ? 1 : 0; s.p += Math.sign(go - s.p) * Math.min(Math.abs(go - s.p), dt * v.pace * 0.03); s.mesh.visible = s.p > 0.002; if (!s.mesh.visible) return;

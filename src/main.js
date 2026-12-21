@@ -8,9 +8,9 @@ const load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch 
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: play on without saving */ } };
 
 const app = {
-  version: '0.2.0', mode: 'title', speed: 1, last: 1, held: false, modal: false,
+  version: '0.3.0', mode: 'title', speed: 1, last: 1, held: false, modal: false,
   opts: Object.assign({ sound: true, hold: true, q: guessQuality() }, load(OPT) || {}),
-  sim: null, look: () => eng.lookOut(), unlock, setSpeed, setOpt, newGame, play, onPanel, onModal
+  bench: null, startBench, sim: null, look: () => eng.lookOut(), unlock, setSpeed, setOpt, newGame, play, onPanel, onModal
 };
 let eng, ui, acc = 0, prev = 0, slow = 0, popT = 0, saveT = 0;
 
@@ -29,6 +29,18 @@ function save() { if (app.mode === 'play') store(KEY, app.sim.s); }
 function setSpeed(v) { app.speed = v; if (v) app.last = v; ui.speed(v); }
 function setOpt(k, v) { app.opts[k] = v; store(OPT, app.opts); if (k === 'sound') setSound(v); if (k === 'q') { save(); location.reload(); } ui.refresh(); }
 function onPanel(id) { app.held = !!id && app.opts.hold; if (id) eng.focus({ storm: 'none', supplies: 'none' }[id] || id, true); else if (app.mode === 'play') eng.home(); }
+/* speed test: five 6-second flights through the hardest scenes */
+const SCENES = [['Whole bay, midday', 12, 'sunny'], ['Waterfront, afternoon', 15.5, 'sunny'], ['Street close up', 11, 'sunny'], ['Mega storm', 14, 'storm'], ['Sunset over the sea', 19.6, 'sunny']];
+function startBench() { ui.closeModal(); ui.hide(); app.bench = { i: 0, t: -0.7, ms: [], out: [] }; document.body.classList.add('bench'); }
+function benchFrame(ms) {
+  const b = app.bench; if (!b) return; b.t += ms / 1000; if (b.t > 0) b.ms.push(ms);
+  if (b.t >= 6) { const a = b.ms.slice().sort((x, y) => x - y), avg = a.reduce((x, y) => x + y, 0) / a.length; b.out.push({ n: SCENES[b.i][0], fps: 1000 / avg, low: 1000 / a[Math.min(a.length - 1, Math.floor(a.length * 0.99))] }); b.ms = []; b.t = -0.7; if (++b.i >= SCENES.length) return endBench(); }
+  eng.fly(b.i, Math.max(0, Math.min(1, b.t / 6)));
+}
+function endBench() {
+  const out = app.bench.out; app.bench = null; document.body.classList.remove('bench'); eng.home(true); const cv = eng.renderer.domElement;
+  ui.benchResult(out, { device: (navigator.userAgent.match(/\(([^)]+)\)/) || [])[1] || '', gpu: eng.gpu(), size: `${cv.width} × ${cv.height}`, scale: Math.round(eng.scale * 100) + '%', q: app.opts.q, fx: eng.fx, calls: eng.calls() });
+}
 function onModal(v) { app.modal = v; }
 function newGame() { app.sim = new Sim(); wire(); if (app.mode === 'title') play(true); else { save(); setSpeed(1); ui.hud(); ui.pinState(); eng.home(); } }
 function play(fresh) {
@@ -40,8 +52,8 @@ function play(fresh) {
 const view = { hour: 9, wx: 'sunny', crowd: 0, riders: 0, parked: 0, tables: 0, diners: 0, beach: 0, sails: 0, yacht: false, ferry: true, small: true, pace: 1, moored: 0, spin: false, biz: { workshop: {}, bikes: {}, konoba: {} } };
 const CW = { sunny: 1, jugo: 0.6, bura: 0.14, storm: 0.02 }, bell = (h, a, b, e) => Math.max(0, Math.min(1, (h - a) / e, (b - h) / e));
 function fill(frac, ts) {
-  const g = app.sim, s = g.s, title = app.mode === 'title', h = title ? 18.7 : hourOf(Math.min(0.9999, (s.tick + frac) / TICKS)), wx = title ? 'sunny' : g.weather, m = title ? 3 : g.month;
-  const v = view, cw = CW[wx], d = DEMAND[m]; v.hour = h; v.wx = wx; v.spin = title; v.pace = title ? 4 : Math.max(1, ts);
+  const g = app.sim, s = g.s, title = app.mode === 'title' || !!app.bench, h = app.bench ? SCENES[app.bench.i][1] : title ? 18.7 : hourOf(Math.min(0.9999, (s.tick + frac) / TICKS)), wx = app.bench ? SCENES[app.bench.i][2] : title ? 'sunny' : g.weather, m = title ? 3 : g.month;
+  const v = view, cw = CW[wx], d = DEMAND[m]; v.hour = h; v.wx = wx; v.spin = title && !app.bench; v.pace = title ? 4 : Math.max(1, ts);
   v.crowd = title ? 0.8 : (0.05 + d * 0.95) * cw * bell(h, 6.5, 24.5, 2.5) * (0.6 + s.rep * 0.08);
   const fleet = BIZ.bikes.fleet[s.biz.bikes.lvl - 1], out = title ? 5 : h > 8 && h < 19 && !s.prep.bikes ? Math.min(8, Math.ceil(s.today.bikes * 0.6)) : 0;
   v.riders = out; v.parked = s.prep.bikes || wx === 'storm' ? 0 : Math.max(0, fleet - (h < 19 ? s.today.bikes : 0));
@@ -55,12 +67,12 @@ function fill(frac, ts) {
 
 const SPT = DAY_SECONDS / TICKS; // seconds per tick
 function step(dt, first) {
-  const running = app.mode === 'play' && !app.held && !app.modal && app.speed > 0 && !app.sim.s.over, ts = running ? app.speed : 0;
+  const running = app.mode === 'play' && !app.held && !app.modal && !app.bench && app.speed > 0 && !app.sim.s.over, ts = running ? app.speed : 0;
   if (running) { acc += dt * ts; let n = 0; while (acc >= SPT && n++ < 8) { acc -= SPT; app.sim.tickOnce(); if (app.modal || app.sim.s.over) { acc = 0; break; } } }
   eng.update(dt, fill(acc / SPT, ts), first); ambience(view.wx, dt, view.hour);
   if (app.mode === 'play') { ui.placePins(eng); if ((slow += dt) > 0.25) { slow = 0; ui.hud(); ui.pinState(); ui.needle(); ui.refresh(); } if ((popT += dt) > 0.45) { popT = 0; ui.flushPops(eng); } if ((saveT += dt) > 20) { saveT = 0; save(); } }
 }
-function loop(now) { requestAnimationFrame(loop); if (app.frozen) return; const ms = now - prev; prev = now; eng.adapt(ms); step(Math.min(0.05, ms / 1000)); eng.render(); }
+function loop(now) { requestAnimationFrame(loop); if (app.frozen) return; const ms = now - prev; prev = now; eng.adapt(ms); benchFrame(ms); step(Math.min(0.05, ms / 1000)); eng.render(); }
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); prev = performance.now(); });
 addEventListener('pagehide', save);

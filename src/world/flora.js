@@ -29,7 +29,7 @@ function blob(b, x, y, z, sx, sy, r, dark, lite, det) {
 }
 export function createFlora(scene, dens) {
   const r = rng(42), g = { p: [new Bag(), new Bag()], m: [new Bag(), new Bag()] }; // unit radius; near and far detail
-  const PD = 0x2b4418, PL = 0x7f9236, MD = 0x22331a, ML = 0x546c2d;
+  const PD = 0x3d5230, PL = 0x93a05c, MD = 0x37482c, ML = 0x70824c;
   g.p[0].add(new THREE.CylinderGeometry(0.06, 0.11, 1.5, 5, 1, true).translate(0, 0.6, 0), ID, 0x6d5442);
   blob(g.p[0], 0, 1.5, 0, 0.95, 0.66, r, PD, PL, 1); blob(g.p[0], 0.45, 1.95, 0.2, 0.52, 0.42, r, PD, PL, 1); blob(g.p[0], -0.38, 1.85, -0.3, 0.56, 0.44, r, PD, PL, 1);
   blob(g.p[1], 0, 1.4, 0, 1.08, 0.9, r, PD, PL, 0); blob(g.p[1], 0.3, 1.95, 0.05, 0.6, 0.5, r, PD, PL, 0);
@@ -41,8 +41,7 @@ export function createFlora(scene, dens) {
     const L = cell[kind]; if (!L.length) continue; const box = new THREE.Box3(), im = new THREE.InstancedMesh(geo[kind][0], mat[kind], L.length);
     L.forEach(([x, z, s, t], i) => { const y = height(x, z) - 0.15; m4.compose(V(x, y, z), q.setFromAxisAngle(up, t * 40), V(s * 1.12, s * (0.95 + t * 0.4), s * 1.12)); im.setMatrixAt(i, m4); c.setRGB(0.92 + t * 0.34, 0.95 + t * 0.26, 0.88 + t * 0.2); im.setColorAt(i, c); box.expandByPoint(V(x - 3, y - 1, z - 3)); box.expandByPoint(V(x + 3, y + 6, z + 3)); });
     // one bounding sphere per chunk so whole hillsides are culled when out of view
-    const lod = geo[kind].map((b) => { const e = new THREE.BufferGeometry(); for (const a in b.attributes) e.setAttribute(a, b.attributes[a]); e.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); return e; });
-    im.geometry = lod[0]; im.castShadow = true; im.matrixAutoUpdate = false; scene.add(im); chunks.push({ im, lod, kind, s: lod[0].boundingSphere });
+    im.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); im.castShadow = true; im.matrixAutoUpdate = false; scene.add(im); chunks.push({ im, lod: geo[kind], kind, s: im.boundingSphere });
   }
   return { update(cam) { for (const k of chunks) { const d = cam.position.distanceTo(k.s.center) - k.s.radius, f = d > 62 ? 1 : 0; if (k.im.geometry !== k.lod[f]) k.im.geometry = k.lod[f]; k.im.castShadow = k.kind === 'p' ? d < 260 : d < 60; } } };
 }

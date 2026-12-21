@@ -85,7 +85,7 @@ export function createUI(app) {
     menu() {
       const o = app.opts;
       return head('Menu', `SeaPalace ${app.version}`) + `<div class="sec"><button class="line hitrow" data-act="opt:sound"><div><b>Sound</b><small>Sea, wind and weather</small></div><span class="sw ${o.sound ? 'on' : ''}"></span></button><button class="line hitrow" data-act="opt:hold"><div><b>Pause while a panel is open</b><small>Plan in peace. Turn off for a harder game.</small></div><span class="sw ${o.hold ? 'on' : ''}"></span></button></div>
-      <div class="sec"><h3>Graphics</h3><div class="seg">${['low', 'medium', 'high'].map((q) => `<button class="${o.q === q ? 'on' : ''}" data-act="q:${q}">${q[0].toUpperCase() + q.slice(1)}</button>`).join('')}</div><p style="margin:9px 0 0;font-size:14px">Resolution adapts by itself to keep the picture smooth. Changing this reloads the game, your progress is saved.</p></div>
+      <div class="sec"><h3>Graphics</h3><div class="seg">${['low', 'medium', 'high'].map((q) => `<button class="${o.q === q ? 'on' : ''}" data-act="q:${q}">${q[0].toUpperCase() + q.slice(1)}</button>`).join('')}</div><p style="margin:9px 0 0;font-size:14px">Resolution adapts by itself to keep the picture smooth. Changing this reloads the game, your progress is saved.</p><div style="height:10px"></div>${btn('Run speed test <small>35 seconds</small>', 'bench', true, 'alt')}</div>
       <div class="sec"><h3>How the bay works</h3><p>From May to October guests come and money flows. From November to April the bay is empty, upkeep goes on and the storms arrive. Read the forecast, secure the bay before Bura, and keep enough cash and spare parts for the winter.</p></div>
       <div class="sec"><a class="rx" href="https://raxdev-apps.github.io/" target="_blank" rel="noopener"><strong>RX</strong><span><b>More from RAXDEV</b><br>Games, apps and tools</span></a></div>${btn('Start over', 'restart', true, 'alt')}<p style="font-size:13px;margin:14px 0 0;color:var(--mute)">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap contributors</a>. Heights from <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener" style="color:inherit">Terrain Tiles</a>.</p>`;
     }
@@ -120,6 +120,8 @@ export function createUI(app) {
     else if (k === 'order') { r = g.order(cart.mode, cart.food, cart.parts); if (r.ok) cart.food = cart.parts = 0; }
     else if (k === 'repair') r = g.repair(x); else if (k === 'upgrade') r = g.upgrade(x); else if (k === 'buy') r = g.buy(x); else if (k === 'price') r = g.setPrice(x, +y);
     else if (k === 'prep') r = g.prepare(x, !g.s.prep[x]); else if (k === 'prepall') r = g.prepareAll(); else if (k === 'plan') r = g.planNight(); else if (k === 'hand') r = g.toggleHand();
+    else if (k === 'bench') { app.startBench(); return; }
+    else if (k === 'copybench') { const t = $('bench-t'); (navigator.clipboard ? navigator.clipboard.writeText(t.textContent) : Promise.reject()).then(() => toast('Result copied'), () => { const s = getSelection(), r = document.createRange(); t.style.userSelect = 'text'; t.style.webkitUserSelect = 'text'; r.selectNodeContents(t); s.removeAllRanges(); s.addRange(r); toast('Select and copy the text'); }); return; }
     else if (k === 'look') { hide(); app.look(); sfx.tap(); return; }
     else if (k === 'loan') { r = g.takeLoan(); if (r.ok) closeModal(); }
     else if (k === 'opt' || k === 'q') { app.setOpt(k === 'q' ? 'q' : x, k === 'q' ? x : !app.opts[x]); sfx.tap(); }
@@ -146,6 +148,11 @@ export function createUI(app) {
   function year(n) {
     const g = G(), m = g.s.months.slice(-12), s = (k) => m.reduce((a, x) => a + x[k], 0);
     modal(`<h2>Year ${n} survived</h2><p>It is 1 May. The first ferry with guests is on its way.</p>${bars(m)}<div class="sec" style="margin-top:14px">${kv('Income', eur(s('i')))}${kv('Running costs', '−' + eur(s('e')))}${kv('Invested in the village', '−' + eur(s('x')))}${kv('In the bank', eur(g.s.cash))}${kv('Storm days so far', g.s.stats.survived)}${kv('Reputation', g.s.rep.toFixed(1) + ' stars')}</div><button class="btn" data-act="closemodal">Start year ${n + 1}</button>`);
+  }
+  function benchResult(out, d) {
+    const worst = Math.min(...out.map((o) => o.fps)), v = worst >= 55 ? 'Smooth everywhere' : worst >= 40 ? 'Good, with room to improve' : worst >= 28 ? 'Playable, but not smooth' : 'Too slow on this device';
+    modal(`<h2>${v}</h2><p>Average frames per second, and the slowest one percent.</p><div class="sec">${out.map((o) => kv(o.n, `${Math.round(o.fps)} <span style="color:var(--mute);font-weight:500">/ ${Math.round(o.low)}</span>`, o.fps < 40 ? 'neg' : '')).join('')}</div><pre id="bench-t"></pre><button class="btn" data-act="copybench">Copy result</button><button class="btn alt" data-act="closemodal">Back to the bay</button>`);
+    $('bench-t').textContent = [`SeaPalace ${app.version} speed test`, ...out.map((o) => `${o.n}: ${Math.round(o.fps)} fps, low ${Math.round(o.low)}`), `Graphics: ${d.q}, ${d.fx}`, `Picture: ${d.size}, scale ${d.scale}`, `Load: ${d.calls[0]} calls, ${Math.round(d.calls[1] / 1000)}k triangles`, `GPU: ${d.gpu}`, `Device: ${d.device}`].join('\n');
   }
   function over() {
     const g = G(); modal(`<h2>The bank has closed the account</h2><p>You are ${eur(-g.s.cash)} overdrawn on ${dateOf(g.s.day)}, year ${g.year}. The limit is ${eur(-OVERDRAFT)}.</p>${g.s.loanUsed ? '' : `<button class="btn" data-act="loan">Take a €3,000 loan and go on</button>`}<button class="btn ${g.s.loanUsed ? '' : 'alt'}" data-act="wipe">Start again on 1 May</button>`);
@@ -188,7 +195,7 @@ export function createUI(app) {
   function flushPops(eng) { for (const id in pend) { eng.project(id, P); if (P.on) { const d = pops[pi++ % pops.length]; d.innerHTML = `<b>+${eur(pend[id])}</b>`; d.style.opacity = 1; d.style.transform = `translate3d(${P.x + 14}px,${P.y - 34}px,0)`; sfx.income(); } delete pend[id]; } }
 
   return {
-    show, hide, refresh, hud, toast, modal, closeModal, winter, year, over, needle, speed, pinState, placePins, income, flushPops, get open() { return open; }, get modalOpen() { return !$('modal').hidden; },
+    benchResult, show, hide, refresh, hud, toast, modal, closeModal, winter, year, over, needle, speed, pinState, placePins, income, flushPops, get open() { return open; }, get modalOpen() { return !$('modal').hidden; },
     title(has) { $('title').classList.remove('boot'); $('t-act').innerHTML = has ? `<button class="btn" data-act="play">Continue <small>${has}</small></button><button class="btn alt" data-act="restart">New game</button>` : '<button class="btn" data-act="play:new">Open the bay</button>'; },
     enter() { $('title').classList.add('gone'); setTimeout(() => { $('title').hidden = true; }, 520); for (const i of ['hud', 'low', 'dock', 'pins']) $(i).hidden = false; },
     bar(v) { $('t-bar').style.transform = `scaleX(${v})`; }

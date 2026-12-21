@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#0d2c3b">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="preload" href="game.js?v=3bf2e5f8" as="script"><link rel="preload" href="fonts/marcellus-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="game.js?v=7e4ad0ba" as="script"><link rel="preload" href="fonts/marcellus-400.woff2" as="font" type="font/woff2" crossorigin>
 <!-- RAXDEV Cloud: one Google sign-in and cloud save for all apps. Must run before the game. -->
 <script src="/assets/rx-cloud/rx-cloud.js"></script>
 <script>if (window.RXCloud) RXCloud.init({ app: 'seapalace', compact: true, size: 40, lang: 'en', slot: '[data-rx-slot]', theme: 'dark', every: 60, keys: ['seapalace.save.v1'],
@@ -78,6 +78,7 @@ b{font-weight:700}[hidden]{display:none!important}
 .rx{display:flex;align-items:center;gap:13px;border-radius:16px;padding:13px;background:#0a0d12;border:1px solid rgba(255,255,255,.14);color:#eef1f5;text-decoration:none}.rx strong{font:700 23px/1 var(--ui);letter-spacing:-.05em;background:linear-gradient(160deg,#fff,#8c96a5);-webkit-background-clip:text;background-clip:text;color:transparent}.rx span{font-size:14px;line-height:1.35}
 #toasts{position:fixed;z-index:30;left:0;right:0;top:calc(184px + var(--st));display:grid;justify-items:center;gap:6px;pointer-events:none;padding:0 14px}.toast{background:rgba(248,239,223,.96);color:var(--ink);font-weight:600;font-size:14px;line-height:1.3;border-radius:13px;padding:9px 14px;box-shadow:0 6px 20px rgba(3,18,26,.35);animation:tin .22s ease-out;max-width:400px}.toast.bad{background:#ffd9cb}.toast.good{background:#d5f6ee}@keyframes tin{from{transform:translateY(-8px);opacity:0}}
 #modal{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:16px;background:rgba(6,24,33,.55);overflow:auto;touch-action:pan-y}.card{width:min(440px,100%);border-radius:26px;padding:24px 20px 20px;background:rgb(12,41,55);border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.4)}.card h2{font:400 32px/1.08 var(--disp);margin:0 0 10px}.card p{margin:0 0 14px;color:#d9dfd8}.card .btn+.btn{margin-top:8px}.card .sec{padding:10px 0;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.bench #hud,.bench #low,.bench #dock,.bench #pins,.bench #alert,.bench #fx{visibility:hidden}#bench-t{margin:0 0 14px;padding:11px 12px;border-radius:12px;background:var(--soft);font:500 13px/1.45 var(--ui);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--mute)}
 /* title */
 #title{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;text-align:center;padding:calc(11vh + var(--st)) 20px calc(18px + var(--sb));background:linear-gradient(rgba(13,58,82,.6),rgba(13,58,82,.22) 34%,rgba(9,34,48,0) 55%,rgba(9,34,48,.6));transition:opacity .5s}
 #title.boot{background:linear-gradient(#0d2c3b,#1b5c74 60%,#2c8b97)}#title.gone{opacity:0;pointer-events:none}.t-in{flex:1;display:flex;flex-direction:column;align-items:center;width:100%}
@@ -122,7 +123,7 @@ b{font-weight:700}[hidden]{display:none!important}
 <div id="modal" hidden></div>
 <section id="title"><div class="t-in"><h1>SeaPalace</h1><p id="t-line">Six months of sun, six months of storm.</p><div id="t-act"><div class="load"><i id="t-bar"></i></div></div></div>
   <a class="by" href="https://raxdev-apps.github.io/" target="_blank" rel="noopener">by RAXDEV</a></section>
-<script src="game.js?v=3bf2e5f8"></script>
+<script src="game.js?v=7e4ad0ba"></script>
 <script>if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });</script>
 </body>
 </html>
