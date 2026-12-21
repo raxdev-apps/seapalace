@@ -44,9 +44,32 @@ static void accordion(float midi, float t0, float dur, float vel, float pan) {
       for (int h = 0; h < nh; h++) { v += p1 * H[h] * dk; dk *= dim; float p2 = c2 * p1 - p0; p0 = p1; p1 = p2; }
       v *= e * sw * bow * vel * k * .16f; L[n0 + i] += v * gl; R[n0 + i] += v * gr; S[n0 + i] += v * .38f; } }
 }
+/* partial-bank voices. kind 4: klapa "oo", 5: klapa "ah", 6: strings, 7: piano */
+static float formant(int kind, float f) {
+  static const float U[4][3] = {{330, 90, 1}, {760, 110, .30f}, {2350, 220, .035f}, {3000, 260, .02f}}, A[4][3] = {{600, 120, 1}, {980, 130, .62f}, {2500, 220, .13f}, {2950, 260, .10f}};
+  const float (*F)[3] = kind == 4 ? U : A; float a = .015f; for (int k = 0; k < 4; k++) { float x = (f - F[k][0]) / F[k][1]; a += F[k][2] / (1 + x * x); } return a;
+}
+static void bank(int kind, float midi, float t0, float dur, float vel, float pan) {
+  int voices = kind == 7 ? 2 : kind == 6 ? 5 : 3; float att = kind == 7 ? .002f : kind == 6 ? .28f : .13f, rel = kind == 7 ? .25f : kind == 6 ? .5f : .28f;
+  long n0 = (long)(t0 * SR), len = (long)((dur + rel) * SR);
+  for (int r = 0; r < voices; r++) {
+    float spread = voices > 1 ? 2.f * r / (voices - 1) - 1 : 0, pn = fmaxf(-1, fminf(1, pan + spread * (kind == 6 ? .5f : kind == 7 ? .1f : .16f))), gl = cosf((pn + 1) * .7854f), gr = sinf((pn + 1) * .7854f);
+    float cents = kind == 7 ? spread * .8f : kind == 6 ? spread * 8 + 2 * rnd() : spread * 5 + 3 * rnd(), f = 440.f * powf(2.f, (midi - 69.f + cents / 100) / 12.f);
+    float vr = 4.9f + .5f * rnd(), vd = kind == 7 ? 0 : kind == 6 ? .0022f : .0042f, vp = 3 * rnd(), late = kind == 7 ? 0 : (.02f + .02f * rnd()), scoop = kind == 4 || kind == 5 ? .02f : 0;
+    int nh = (int)((kind == 6 ? 6500 : kind == 7 ? 6000 : 4200) / f); if (nh > 40) nh = 40; if (nh < 1) nh = 1; float amp[41]; double ph[41]; float drift = 0, dt = 0;
+    for (int h = 1; h <= nh; h++) { ph[h] = .5 + .5 * rnd(); float fh = h * f; amp[h] = kind == 6 ? powf(h, -1.25f) / (1 + powf(fh / 2600, 2)) : kind == 7 ? powf(h, -1.1f) * fabsf(sinf(3.1416f * h * .125f)) * expf(-fh / (1500 + 1800 * vel)) * 2.4f : formant(kind, fh) * powf(h, -.55f) * 1.25f; }
+    float G = vel * (kind == 6 ? .036f : kind == 7 ? .24f : .072f), send = kind == 6 ? .5f : kind == 7 ? .22f : .5f; float br = 0;
+    for (long i = 0; i < len && n0 + i < N; i++) { float t = i / SR - late; if (t < 0) continue;
+      float e = fminf(1, t / att); e = e * e * (3 - 2 * e); if (t > dur) e *= fmaxf(0, 1 - (t - dur) / (rel - late)); if (kind != 7) e *= .78f + .22f * sinf(3.1416f * fminf(1, t / dur));
+      if ((i & 511) == 0) dt = rnd() * .0016f; drift += (dt - drift) * .0006f;
+      float ff = f * (1 + vd * fminf(1, fmaxf(0, t - .25f) / .5f) * sinf(6.283f * vr * t + vp) + (kind == 7 ? 0 : drift) - scoop * expf(-t / .05f)), v = 0;
+      for (int h = 1; h <= nh; h++) { double inc = h * ff / SR; float a = amp[h]; if (kind == 7) { inc *= 1 + .00022 * h * h * .5; a *= expf(-t * (.55f + .42f * h) * powf(f / 262.f, .6f)); } ph[h] += inc; if (ph[h] > 1) ph[h] -= 1; float x = (float)ph[h] - .5f; float s = x * (8.f - 16.f * fabsf(x)); s = .225f * (s * fabsf(s) - s) + s; v += a * s; }
+      if (kind == 4 || kind == 5) { br += (rnd() - br) * .12f; v += br * .05f; } if (kind == 7 && t < .02f) v += rnd() * .05f * (1 - t / .02f);
+      v *= e * G; L[n0 + i] += v * gl; R[n0 + i] += v * gr; S[n0 + i] += v * send; } }
+}
 int main(int ac, char **av) {
   float secs = atof(av[1]); N = (long)(secs * SR); L = calloc(N, 4); R = calloc(N, 4); S = calloc(N, 4);
-  int in, tr; float m, t, d, v, p; while (scanf("%d %f %f %f %f %f %d", &in, &m, &t, &d, &v, &p, &tr) == 7) { if (in < 3) pluck(in, m, t, d, v, p, tr); else accordion(m, t, d, v, p); }
+  int in, tr; float m, t, d, v, p; while (scanf("%d %f %f %f %f %f %d", &in, &m, &t, &d, &v, &p, &tr) == 7) { if (in < 3) pluck(in, m, t, d, v, p, tr); else if (in == 3) accordion(m, t, d, v, p); else bank(in, m, t, d, v, p); }
   /* wooden body: gentle low resonances on everything dry, then an 8-line hall */
   static const int DL[8] = {1423, 1637, 1871, 2053, 2311, 2539, 2803, 3109}; static float buf[8][4096], lp[8]; int w = 0; float hp = 0, hx = 0; float pre[2048] = {0}; int pw = 0;
   float *out = malloc(N * 8);
