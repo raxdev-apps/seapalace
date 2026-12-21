@@ -23,9 +23,13 @@ Never edit `index.html`, `game.js` or `sw.js` by hand. Edit `src/` and build.
 | `src/world/` | 3D bay: terrain, water, sky, village, trees, people and boats, engine |
 | `src/audio.js` | Procedural sound |
 
+## The map
+
+`tools/map/` holds the source geometry (OpenStreetMap, heights from Terrain Tiles) and `bake.py`, which writes `map/` and `src/world/mapdata.js`. Run it only when the map changes: `python3 tools/map/bake.py` (needs numpy, scipy, opencv, shapely). 1 game unit is 2 m, +x is west, +z is north. Keep the OpenStreetMap credit in the menu, the licence requires it. The place is never named in the game.
+
 ## Performance rules
 
-- Static scenery is merged, repeated things are instanced. Budget: under 60 draw calls.
+- Static scenery is merged, repeated things are instanced. Budget: under 100 draw calls.
 - Wind, waves and rain run on the GPU. No objects are created per frame.
 - The simulation runs in fixed ticks and does not depend on frame rate.
 - Resolution adapts when a device cannot keep up.

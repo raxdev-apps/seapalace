@@ -1,78 +1,64 @@
-/* Island heightfield: an open horseshoe bay. Centre of the bay is (0, 8), open sea is +Z. */
+/* The real bay: heights, ground and quay from baked map data (tools/map/bake.py).
+   1 unit = 2 m. The camera looks south: +x is west, +z is the open sea to the north. */
 import * as THREE from 'three';
-import { rng } from './geo.js';
+import { unzlibSync } from 'fflate';
+import { MAP } from './mapdata.js';
+export { MAP };
 
-export const BAY_Z = 8, QUAY_R = 18, SIZE = 184;
+const FW = 720, FH = 680, NW = 460, NH = 230;
+let far, near; export let trees;
+const [fx, fz, fw, fh] = MAP.far, [nx, nz, nw, nh] = MAP.near;
+
+export async function loadMap(base, low, onStep) {
+  let n = 0; const tick = (v) => { onStep && onStep(++n / 6); return v; }, max = low ? 2048 : 4096;
+  const bin = fetch(base + 'world.bin').then((r) => { if (!r.ok) throw new Error('map ' + r.status); return r.arrayBuffer(); }).then(tick);
+  const tex = (f) => new Promise((ok, no) => { const im = new Image(); im.onload = () => (im.decode ? im.decode().catch(() => 0) : Promise.resolve()).then(() => ok(im)); im.onerror = () => no(new Error(f)); im.src = base + f; }).then((im) => {
+    let src = im; if (im.width > max) { src = document.createElement('canvas'); src.width = max; src.height = Math.round(im.height * max / im.width); src.getContext('2d').drawImage(im, 0, 0, src.width, src.height); }
+    const t = new THREE.Texture(src); t.flipY = false; t.needsUpdate = true; t.anisotropy = low ? 2 : 8; return tick(t); });
+  const [b, tf, tn, leaf, dn, df] = await Promise.all([bin, tex('far.webp'), tex('near.webp'), tex('leaf.webp'), tex('depth.png'), tex('depthfar.png')]);
+  const raw = unzlibSync(new Uint8Array(b)), u = new Uint16Array(raw.buffer, raw.byteOffset, raw.byteLength >> 1); let o = 0;
+  const un = (w, h) => { const a = new Float32Array(w * h); for (let j = 0; j < h; j++) { let v = 0; for (let i = 0; i < w; i++) { v = (v + u[o++]) & 65535; a[j * w + i] = (v / 10 - 40) / 2; } } return a; };
+  far = un(FW, FH); near = un(NW, NH); trees = u.slice(o); leaf.wrapS = leaf.wrapT = THREE.RepeatWrapping; dn.anisotropy = df.anisotropy = 1; for (const t of [dn, df]) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
+  return { far: tf, near: tn, leaf, depth: dn, depthFar: df };
+}
+function bil(a, w, h, x, y) { x = Math.max(0, Math.min(w - 1.001, x)); y = Math.max(0, Math.min(h - 1.001, y)); const i = x | 0, j = y | 0, f = x - i, g = y - j, k = j * w + i; return (a[k] * (1 - f) + a[k + 1] * f) * (1 - g) + (a[k + w] * (1 - f) + a[k + w + 1] * f) * g; }
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-
-/* polar slot on the bay, angle measured from straight back (-Z), + is right */
-export function slot(off, r) {
-  const x = Math.sin(off) * r, z = BAY_Z - Math.cos(off) * r;
-  return { x, z, ry: -off };
-}
-const pads = [];
-export function addPad(x, z, r = 4.4) { const y = Math.max(1.25, raw(x, z)); pads.push({ x, z, r, y }); return y; }
-
-function raw(x, z) {
-  const ax = Math.abs(x), r = z <= BAY_Z ? Math.hypot(x, z - BAY_Z) : ax - (z - BAY_Z) * 0.2, e = r - 19;
-  let h;
-  if (e < 0) h = Math.max(-7.2, -0.2 + e * 0.31);
-  else {
-    const beach = ss(-1, 3, z) * (1 - ss(11, 16, z));                    // two pebble beaches
-    const shelf = ss(0, 1 + beach * 6, e) * 1.45 - 0.2;
-    const rise = Math.max(0, e - (z > 14 ? 1.2 : 6.6));
-    h = shelf + 25 * (1 - Math.exp(-rise * 0.03 * (z > 14 ? 1.25 : 1)));
-    const k = Math.min(1, rise / 7);
-    h += k * (Math.sin(x * 0.09) * Math.cos(z * 0.09) * 2.4 + Math.sin(x * 0.21 + 1.3) * Math.sin(z * 0.17) * 1.1 + Math.sin(x * 0.47 + z * 0.39) * 0.35);
-  }
-  const mask = (1 - ss(56, 84, Math.hypot(x * 0.96, z + 4))) * (1 - ss(32, 58, z + Math.sin(ax * 0.35) * 3)); // it is an island
-  if (e < 0) h -= ss(12, 48, z) * 5;                                       // the bay deepens toward the open sea
-  return Math.max(-7.4, h * mask - 7.4 * (1 - mask));
-}
 export function height(x, z) {
-  let h = raw(x, z);
-  for (const p of pads) {
-    const d = Math.hypot(x - p.x, z - p.z);
-    if (d < p.r + 3.2) h += (p.y - h) * (1 - ss(p.r, p.r + 3.2, d));
-  }
+  const f = bil(far, FW, FH, (x - fx) / fw * FW - 0.5, (z - fz) / fh * FH - 0.5), d = Math.min(x - nx, nx + nw - x, z - nz, nz + nh - z);
+  let h = d <= 0 ? f : f + (bil(near, NW, NH, (x - nx) / nw * NW - 0.5, (z - nz) / nh * NH - 0.5) - f) * ss(0, 10, d);
+  const e = Math.min(x - fx, fx + fw - x, z - fz); if (e < 70) h = -8 + (h + 8) * ss(4, 70, e);
   return h;
 }
 
-export function buildTerrain(paths, seg) {
-  const g = new THREE.PlaneGeometry(SIZE, SIZE, seg, seg); g.rotateX(-Math.PI / 2);
-  const P = g.attributes.position, C = new Float32Array(P.count * 3), c = new THREE.Color(), r = rng(77);
-  for (let i = 0; i < P.count; i++) P.setY(i, height(P.getX(i), P.getZ(i)));
-  g.computeVertexNormals();
-  const N = g.attributes.normal, K = (h) => new THREE.Color(h);
-  const sand = K(0xe8d3a8), lime = K(0xc9b893), rock = K(0xb5a384), scrub = K(0x6c8038), forest = K(0x35552a), bed = K(0xb9d2b8), deep = K(0x2f6f7a), path = K(0xd6c39c);
-  const rough = (x, z) => Math.sin(x * 0.7 + z * 0.31) * Math.cos(z * 0.62 - x * 0.2);
-  for (let i = 0; i < P.count; i++) {
-    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), steep = 1 - N.getY(i), v = rough(x, z);
-    if (y < -0.15) c.copy(bed).lerp(deep, Math.min(1, -y / 6));
-    else if (z > 0 && z < 15 && Math.abs(x) < 29 && y < 1.7) c.copy(sand);
-    else if (y < 1.5) c.copy(lime);
-    else {
-      c.copy(scrub).lerp(forest, ss(2.5, 9, y + v * 1.6));
-      c.lerp(rock, ss(0.16, 0.42, steep + v * 0.05));
-      if (y < 3.2) c.lerp(lime, 1 - ss(1.4, 3.2, y));
-    }
-    for (const [ax, az, bx, bz] of paths) {
-      const dx = bx - ax, dz = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
-      const d = Math.hypot(x - ax - dx * t, z - az - dz * t); if (d < 1.7 && y > 0) c.lerp(path, 0.85 * (1 - ss(0.8, 1.7, d)));
-    }
-    const k = 0.94 + r() * 0.1; C[i * 3] = c.r * k; C[i * 3 + 1] = c.g * k; C[i * 3 + 2] = c.b * k;
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(C, 3));
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
-  m.receiveShadow = true; m.matrixAutoUpdate = false; return m;
+/* ground material: near and far aerial texture by world position, canopy detail in the distance */
+function groundMat(T) {
+  const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { tF: { value: T.far }, tN: { value: T.near }, tL: { value: T.leaf }, rF: { value: new THREE.Vector4(...MAP.far) }, rN: { value: new THREE.Vector4(...MAP.near) } });
+    s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <project_vertex>', 'vW=(modelMatrix*vec4(transformed,1.)).xyz;\n#include <project_vertex>');
+    s.fragmentShader = 'varying vec3 vW; uniform sampler2D tF,tN,tL; uniform vec4 rF,rN;\n' + s.fragmentShader.replace('#include <map_fragment>', `
+      vec2 a=(vW.xz-rF.xy)/rF.zw, b=(vW.xz-rN.xy)/rN.zw; vec3 g=texture2D(tF,a).rgb;
+      float fo=smoothstep(-.01,.06,g.g-g.r); float d=texture2D(tL,vW.xz*.033).r*1.42; g*=mix(1.,d,fo*.75);
+      vec2 q=min(b,1.-b); float k=smoothstep(0.,.03,min(q.x*2.,q.y)); if(k>0.) g=mix(g,texture2D(tN,b).rgb,k);
+      g=pow(g,vec3(1.32))*1.06; g=max(vec3(0.),mix(vec3(dot(g,vec3(.3,.59,.11))),g,1.28)); g*=mix(1.,.74,fo); diffuseColor.rgb*=g;`);
+  };
+  return m;
 }
-
-/* sea depth baked to a texture: real shallows and shoreline foam in the water shader */
-export function depthTexture(n = 256) {
-  const d = new Uint8Array(n * n * 4);
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const x = (i / (n - 1) - 0.5) * SIZE, z = (j / (n - 1) - 0.5) * SIZE, h = height(x, z), k = (j * n + i) * 4;
-    d[k] = d[k + 1] = d[k + 2] = Math.max(0, Math.min(255, ((h + 7.5) / 9) * 255)); d[k + 3] = 255;
-  }
-  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+function axis(a, b, lo, hi, st) { // dense between a and b, growing outward
+  const r = []; for (let x = a; x <= b; x += st) r.push(x); let x = r[r.length - 1], s = st; while (x < hi) { s = Math.min(15, s * 1.07); x = Math.min(hi, x + s); r.push(x); }
+  const l = []; x = a; s = st; while (x > lo) { s = Math.min(15, s * 1.07); x = Math.max(lo, x - s); l.unshift(x); } return l.concat(r);
 }
+export function buildTerrain(T, st) {
+  const X = axis(-262, 96, fx, fx + fw, st), Z = axis(-108, 48, fz, fz + fh, st), w = X.length, h = Z.length, P = new Float32Array(w * h * 3), idx = [];
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = (j * w + i) * 3; P[k] = X[i]; P[k + 1] = height(X[i], Z[j]); P[k + 2] = Z[j]; }
+  for (let j = 0; j < h - 1; j++) for (let i = 0; i < w - 1; i++) { const a = j * w + i, b = a + 1, c = a + w, d = c + 1; if (Math.max(P[a * 3 + 1], P[b * 3 + 1], P[c * 3 + 1], P[d * 3 + 1]) < -5) continue; if ((i + j) & 1) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1)); g.computeVertexNormals();
+  const mat = groundMat(T), m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = false; m.matrixAutoUpdate = false;
+  // quay and piers: exact outline, flat top
+  const q = MAP.quay, qp = new Float32Array(q.length / 2 * 3), qn = new Float32Array(qp.length); for (let i = 0; i < q.length / 2; i++) { qp[i * 3] = q[i * 2]; qp[i * 3 + 1] = QUAY_Y; qp[i * 3 + 2] = q[i * 2 + 1]; qn[i * 3 + 1] = 1; }
+  for (let i = 0; i < qp.length; i += 9) { const c = (qp[i + 5] - qp[i + 2]) * (qp[i + 6] - qp[i]) - (qp[i + 3] - qp[i]) * (qp[i + 8] - qp[i + 2]); if (c < 0) for (let k = 0; k < 3; k++) { const t = qp[i + 3 + k]; qp[i + 3 + k] = qp[i + 6 + k]; qp[i + 6 + k] = t; } }
+  const qg = new THREE.BufferGeometry(); qg.setAttribute('position', new THREE.BufferAttribute(qp, 3)); qg.setAttribute('normal', new THREE.BufferAttribute(qn, 3)); const quay = new THREE.Mesh(qg, mat); quay.receiveShadow = true; quay.matrixAutoUpdate = false;
+  return [m, quay];
+}
+export const QUAY_Y = 0.46;
+export const groundAt = (x, z) => Math.max(QUAY_Y, height(x, z));

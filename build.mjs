@@ -2,7 +2,7 @@
 // SeaPalace build:  node build.mjs           index.html + game.js + sw.js for GitHub Pages
 //                   node build.mjs --preview also preview/index.html, one self-contained file
 import { build } from 'esbuild';
-import { readFileSync as rd, writeFileSync as wr, mkdirSync, copyFileSync } from 'node:fs';
+import { readFileSync as rd, writeFileSync as wr, mkdirSync, copyFileSync, cpSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 const FONTS = [['Marcellus', 400, 'marcellus/files/marcellus-latin-400-normal.woff2'], ['Figtree', 500, 'figtree/files/figtree-latin-500-normal.woff2'], ['Figtree', 600, 'figtree/files/figtree-latin-600-normal.woff2'], ['Figtree', 700, 'figtree/files/figtree-latin-700-normal.woff2']];
 const face = (f, src) => `@font-face{font-family:${f[0]};font-weight:${f[1]};font-display:swap;src:url(${src}) format("woff2")}`;
@@ -24,5 +24,6 @@ FONTS.map((f, i) => face(f, 'fonts/' + names[i])).join('') + css, `<script src="
 <script>if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });</script>`));
 wr('sw.js', rd('src/sw.js', 'utf8').replace(/@v/g, v));
 if (process.argv.includes('--preview')) { mkdirSync('preview', { recursive: true });
+  cpSync('map', 'preview/map', { recursive: true });
   wr('preview/index.html', page('', FONTS.map((f) => face(f, 'data:font/woff2;base64,' + rd('node_modules/@fontsource/' + f[2]).toString('base64'))).join('') + css, '<script>' + js.replace(/<\/script/g, '<\\/script') + '</script>')); }
 console.log(`built ${v}: game.js ${(js.length / 1024) | 0} KB`);

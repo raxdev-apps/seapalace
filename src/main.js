@@ -8,7 +8,7 @@ const load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch 
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: play on without saving */ } };
 
 const app = {
-  version: '0.1.0', mode: 'title', speed: 1, last: 1, held: false, modal: false,
+  version: '0.2.0', mode: 'title', speed: 1, last: 1, held: false, modal: false,
   opts: Object.assign({ sound: true, hold: true, q: guessQuality() }, load(OPT) || {}),
   sim: null, look: () => eng.lookOut(), unlock, setSpeed, setOpt, newGame, play, onPanel, onModal
 };
@@ -37,7 +37,7 @@ function play(fresh) {
 }
 
 /* what the 3D view needs to know, rebuilt in place every frame (no garbage) */
-const view = { hour: 9, wx: 'sunny', crowd: 0, riders: 0, parked: 0, tables: 0, diners: 0, beach: 0, sails: 0, yacht: false, ferry: true, small: true, pace: 1, spin: false, biz: { workshop: {}, bikes: {}, konoba: {} } };
+const view = { hour: 9, wx: 'sunny', crowd: 0, riders: 0, parked: 0, tables: 0, diners: 0, beach: 0, sails: 0, yacht: false, ferry: true, small: true, pace: 1, moored: 0, spin: false, biz: { workshop: {}, bikes: {}, konoba: {} } };
 const CW = { sunny: 1, jugo: 0.6, bura: 0.14, storm: 0.02 }, bell = (h, a, b, e) => Math.max(0, Math.min(1, (h - a) / e, (b - h) / e));
 function fill(frac, ts) {
   const g = app.sim, s = g.s, title = app.mode === 'title', h = title ? 18.7 : hourOf(Math.min(0.9999, (s.tick + frac) / TICKS)), wx = title ? 'sunny' : g.weather, m = title ? 3 : g.month;
@@ -48,7 +48,7 @@ function fill(frac, ts) {
   const kl = title ? 3 : s.biz.konoba.lvl, open = kl && !s.prep.konoba; v.tables = open ? [0, 4, 6, 8, 10, 12][kl] : 0;
   v.diners = title ? 12 : open ? Math.min(v.tables * 2, Math.round(g.demand('konoba') / 4 * (bell(h, 17.8, 23.6, 1) + 0.4 * bell(h, 11.8, 14.8, 0.6)))) : 0; if (s.food <= 0 && !title) v.diners = 0;
   v.beach = d * (wx === 'sunny' ? 1 : wx === 'jugo' ? 0.2 : 0) * bell(h, 8.5, 20, 1.6); if (d < 0.3) v.beach = 0;
-  v.sails = wx === 'sunny' ? Math.round(d * 3) : wx === 'jugo' ? Math.round(d * 1.5) : 0; v.yacht = title || (d > 0.9 && wx === 'sunny' && s.rep > 3.4); v.ferry = wx === 'sunny' || wx === 'jugo'; v.small = title || !s.prep.riva;
+  v.sails = wx === 'sunny' ? Math.round(d * 3) : wx === 'jugo' ? Math.round(d * 1.5) : 0; v.moored = Math.min(1, d * 1.1 + 0.04) * (wx === 'storm' ? 0.35 : wx === 'bura' ? 0.6 : 1); v.yacht = title || (d > 0.9 && wx === 'sunny' && s.rep > 3.4); v.ferry = wx === 'sunny' || wx === 'jugo'; v.small = title || !s.prep.riva;
   for (const k in v.biz) { const b = v.biz[k]; b.lvl = title ? Math.max(1, s.biz[k].lvl) : s.biz[k].lvl; b.cond = title ? 100 : s.biz[k].cond; b.stowed = k === 'konoba' ? s.prep.konoba : s.prep.bikes; }
   return v;
 }
@@ -69,7 +69,7 @@ async function boot() {
   const paint = () => new Promise((r) => { const t = setTimeout(r, 60); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); r(); }, 0)); });
   document.getElementById('title').classList.add('boot'); document.documentElement.classList.toggle('hq', app.opts.q === 'high' && !matchMedia('(pointer:coarse)').matches);
   setSound(app.opts.sound); const s = load(KEY); app.sim = new Sim(s && s.v === 1 ? s : null); ui = createUI(app); wire(); ui.bar(0.3); await paint();
-  try { eng = createEngine(document.getElementById('world'), app.opts.q); } catch (e) { console.error(e); document.getElementById('t-line').textContent = 'This device cannot show 3D graphics. Try another browser, or turn on hardware acceleration.'; document.getElementById('t-act').innerHTML = ''; return; }
+  try { eng = await createEngine(document.getElementById('world'), app.opts.q, 'map/', (v) => ui.bar(0.3 + v * 0.45)); } catch (e) { console.error(e); document.getElementById('t-line').textContent = (/map|fetch|webp|png/i.test(e.message) ? 'The map could not be loaded. Check the connection and reload.' : 'This device cannot show 3D graphics. Try another browser, or turn on hardware acceleration.'); document.getElementById('t-act').innerHTML = ''; return; }
   eng.onPick = (id) => { if (app.mode !== 'play') return; if (id) { sfx.tap(); ui.show(id); } else ui.hide(); }; eng.onBolt = sfx.thunder;
   const cv = eng.renderer.domElement; cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); save(); }); cv.addEventListener('webglcontextrestored', () => location.reload());
   ui.bar(0.8); await paint(); step(0.016, true); eng.render(); ui.bar(1); await paint();
