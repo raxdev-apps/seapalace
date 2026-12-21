@@ -1,0 +1,26 @@
+/* Procedural sound: sea, wind, rain, thunder, gulls and small UI cues. No files. */
+let ctx, master, N = {}, on = true, noiseBuf, gull = 6;
+const MIX = { sunny: [0.10, 0.012, 0], jugo: [0.2, 0.06, 0.02], bura: [0.22, 0.2, 0], storm: [0.3, 0.2, 0.16] };
+export function setSound(v) { on = v; if (master) master.gain.setTargetAtTime(v ? 0.8 : 0, ctx.currentTime, 0.1); }
+export function unlock() {
+  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+  try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+  master = ctx.createGain(); master.gain.value = on ? 0.8 : 0; master.connect(ctx.destination);
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const layer = (type, f, q, lfo, depth) => { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; const m = ctx.createGain(); m.gain.value = 1 - depth; const o = ctx.createOscillator(), og = ctx.createGain(); o.frequency.value = lfo; og.gain.value = depth; o.connect(og); og.connect(m.gain); o.start(); s.connect(b); b.connect(m); m.connect(g); g.connect(master); s.start(Math.random()); return { g, b }; };
+  N.sea = layer('lowpass', 520, 0.3, 0.13, 0.45); N.wind = layer('bandpass', 430, 2.2, 0.21, 0.4); N.rain = layer('highpass', 2600, 0.2, 0.07, 0.1);
+}
+export function ambience(wx, dt, hour) {
+  if (!ctx || !on || document.hidden) return; const m = MIX[wx], t = ctx.currentTime;
+  if ((ambience.a = (ambience.a || 0) + dt) > 0.5) { ambience.a = 0; N.sea.g.gain.setTargetAtTime(m[0], t, 1.2); N.wind.g.gain.setTargetAtTime(m[1], t, 1.2); N.wind.b.frequency.setTargetAtTime(330 + m[1] * 1500 + Math.random() * 160, t, 1); N.rain.g.gain.setTargetAtTime(m[2], t, 1.2); }
+  if (wx === 'sunny' && hour < 20 && (gull -= dt) < 0) { gull = 9 + Math.random() * 16; for (let i = 0; i < 3; i++) tone(1250 - i * 60, 0.22, 0.014, 'triangle', i * 0.27, 820); }
+}
+function tone(f, len, vol, type = 'sine', at = 0, to) { if (!ctx || !on) return; const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g); g.connect(master); o.start(t); o.stop(t + len + 0.03); }
+function thud(len, vol, f) { if (!ctx || !on) return; const t = ctx.currentTime, s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noiseBuf; b.type = 'lowpass'; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(60, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len); s.connect(b); b.connect(g); g.connect(master); s.start(t, Math.random()); s.stop(t + len); }
+export const sfx = {
+  tap: () => tone(620, 0.07, 0.05, 'triangle'), no: () => tone(210, 0.16, 0.07, 'triangle', 0, 150),
+  coin: () => { tone(990, 0.1, 0.05); tone(1480, 0.2, 0.05, 'sine', 0.07); }, income: () => tone(1180, 0.09, 0.016),
+  build: () => { [392, 523, 659, 784].forEach((f, i) => tone(f, 0.3, 0.05, 'triangle', i * 0.08)); }, hammer: () => { thud(0.08, 0.35, 1800); setTimeout(() => thud(0.08, 0.3, 1600), 170); },
+  goal: () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.45, 0.055, 'sine', i * 0.11)); }, horn: () => { tone(155, 1.1, 0.09, 'sawtooth'); tone(196, 1.1, 0.06, 'sawtooth'); },
+  warn: () => { tone(440, 0.22, 0.07, 'triangle'); tone(349, 0.32, 0.07, 'triangle', 0.24); }, thunder: () => setTimeout(() => thud(2.6, 0.7, 420), 350 + Math.random() * 900)
+};

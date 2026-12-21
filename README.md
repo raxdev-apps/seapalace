@@ -1,0 +1,33 @@
+# SeaPalace
+
+Browser island tycoon and weather survival game by RAXDEV. Six months of sun, six months of storm.
+
+Play: https://raxdev-apps.github.io/seapalace/
+
+## Work on it
+
+```
+npm install
+npm run build        # writes index.html, game.js, sw.js (these are committed, GitHub Pages serves them)
+node build.mjs --preview   # also preview/index.html, one self-contained file
+npm run balance      # plays 180 games without graphics and reports who goes bankrupt
+```
+
+Never edit `index.html`, `game.js` or `sw.js` by hand. Edit `src/` and build.
+
+| File | What it does |
+|---|---|
+| `src/sim.js` | All rules and numbers: calendar, weather, money, storms, supplies, goals. No graphics. |
+| `src/ui.js`, `src/style.css` | HUD, panels, pins, dialogs |
+| `src/main.js` | Game loop, saving, settings |
+| `src/world/` | 3D bay: terrain, water, sky, village, trees, people and boats, engine |
+| `src/audio.js` | Procedural sound |
+
+## Performance rules
+
+- Static scenery is merged, repeated things are instanced. Budget: under 60 draw calls.
+- Wind, waves and rain run on the GPU. No objects are created per frame.
+- The simulation runs in fixed ticks and does not depend on frame rate.
+- Resolution adapts when a device cannot keep up.
+
+Save key: `seapalace.save.v1`. Sign-in and cloud save come from the shared `/assets/rx-cloud/rx-cloud.js`.

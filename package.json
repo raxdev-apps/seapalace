@@ -1,0 +1,18 @@
+{
+  "name": "seapalace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "SeaPalace - island tycoon and weather survival, by RAXDEV",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "balance": "node tools/balance.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/figtree": "^5.0.0",
+    "@fontsource/marcellus": "^5.0.0",
+    "esbuild": "^0.25.0",
+    "three": "0.128.0"
+  }
+}

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SeaPalace</title>
+<meta name="claude:search" content="SeaPalace is a 3D island tycoon and weather survival game set in a Mediterranean bay. The player runs a workshop, bike rental and tavern through a busy summer, watches the wind forecast, secures the village before storms and tries to get through the empty winter. Warm stone houses, turquoise sea, live weather. Also known as an Adriatic bay tycoon.">
+<meta name="description" content="Six months of sun, six months of storm. Run a Mediterranean bay village and keep it standing through the winter.">
+<meta name="theme-color" content="#0d2c3b">
+<!-- @head -->
+<style>/* @css */</style>
+</head>
+<body>
+<div id="world" aria-label="View of the bay"></div>
+<div id="pins" hidden></div>
+<div id="fx" aria-hidden="true"></div>
+
+<header id="hud" class="glass" hidden>
+  <div class="row stats">
+    <button class="cash" data-open="ledger" aria-label="Money"><b id="h-cash">€0</b><small id="h-net"></small></button>
+    <button class="stat" data-open="rep" aria-label="Reputation"><span id="h-star"></span><b id="h-rep">3.0</b></button>
+    <button class="stat" data-open="storm" aria-label="Condition of the bay"><span id="h-shield"></span><b id="h-int">100%</b></button>
+    <span class="rxslot" data-rx-slot></span>
+    <button class="ib" data-open="menu" aria-label="Menu" id="h-menu"></button>
+  </div>
+  <div class="year" id="year">
+    <div class="when"><b id="h-date"></b><span id="h-time"></span><em id="h-season"></em></div>
+    <div class="band" id="band"><i id="needle"></i></div>
+  </div>
+  <button class="fc" id="fc" data-open="storm" aria-label="Weather forecast"></button>
+</header>
+<div id="alert" class="glass" hidden></div>
+
+<div id="low" hidden>
+  <button id="goal" class="glass" data-open="goal"></button>
+  <div id="speed" class="glass" role="group" aria-label="Game speed"></div>
+</div>
+<nav id="dock" class="glass" hidden></nav>
+
+<aside id="sheet" class="glass" aria-hidden="true"><div id="sheet-in"></div></aside>
+<div id="toasts" aria-live="polite"></div>
+<div id="modal" hidden></div>
+<section id="title"><div class="t-in"><h1>SeaPalace</h1><p id="t-line">Six months of sun, six months of storm.</p><div id="t-act"><div class="load"><i id="t-bar"></i></div></div></div>
+  <a class="by" href="https://raxdev-apps.github.io/" target="_blank" rel="noopener">by RAXDEV</a></section>
+<!-- @js -->
+</body>
+</html>
