@@ -32,6 +32,7 @@ const K = [
   [22.6, 0x9ab8e4, 0.5, 0x5674a8, 0x2c3648, 0.95, 0x13264a, 0x2f4d74, 0.22, 1.3]
 ].map((k) => ({ h: k[0], sc: C(k[1]), si: k[2], hs: C(k[3]), hg: C(k[4]), hi: k[5], top: C(k[6]), hor: C(k[7]), lum: k[8], lamp: k[9] }));
 const QUAL = { // pixel ratio cap, shadow size, shadow every n frames, terrain, trees, rain
+  ultra: { pr: 3, sh: 4096, every: 1, seg: 1.7, dens: 1, post: 1, mir: 1, ultra: 1 },
   high: { pr: 2, sh: 2048, every: 1, seg: 2.2, dens: 1, post: 1, mir: 1 }, medium: { pr: 1.5, sh: 1024, every: 2, seg: 2.8, dens: 0.62 }, low: { pr: 1, sh: 0, every: 9, seg: 3.6, dens: 0.3 }
 };
 const lerp = THREE.MathUtils.lerp, tmp = new THREE.Vector3(), tmp2 = new THREE.Color();
@@ -58,7 +59,7 @@ export async function createEngine(el, quality, base, onStep) {
   Object.assign(sun.shadow.camera, { near: 20, far: 760, left: -50, right: 50, top: 46, bottom: -46 }); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.18; sun.target.position.set(0, 0, -8);
   scene.add(hemi, sun, sun.target);
 
-  const sky = createSky(quality === 'low'), rain = createRain(quality === 'low' ? 700 : quality === 'medium' ? 1800 : 3200);
+  const sky = createSky(quality === 'low'), rain = createRain(quality === 'low' ? 700 : quality === 'medium' ? 1800 : quality === 'ultra' ? 5000 : 3200);
   const village = buildVillage(scene, TX), terrain = buildTerrain(TX, Q.seg), water = createWater(TX, quality);
   scene.add(sky.mesh, ...terrain, water.mesh, rain.mesh);
   const rip = createRipples(renderer, TX, quality); if (rip.ok) { water.U.tW = rip.uniform; water.mesh.material.uniforms.tW = rip.uniform; water.U.uWk.value = 1.15 / rip.size[0]; }
@@ -80,15 +81,18 @@ export async function createEngine(el, quality, base, onStep) {
 
   function resize() {
     W = el.clientWidth || innerWidth; H = el.clientHeight || innerHeight;
-    renderer.setPixelRatio(Math.max(0.7, Math.min(devicePixelRatio || 1, Q.pr) * scaleDown)); renderer.setSize(W, H); { const b = renderer.getDrawingBufferSize(new THREE.Vector2()); if (usePost) post.size(b.x, b.y); if (mirror) mirror.size(b.x, b.y); water.U.uRes.value.copy(b); }
+    renderer.setPixelRatio(Math.max(0.7, Math.min(devicePixelRatio || 1, Q.pr) * scaleDown)); renderer.setSize(W, H); { const b = renderer.getDrawingBufferSize(new THREE.Vector2()); if (usePost) post.size(b.x, b.y); if (mirror) mirror.size(b.x * (Q.ultra ? 1.4 : 1), b.y * (Q.ultra ? 1.4 : 1)); water.U.uRes.value.copy(b); }
     cam.aspect = W / H; cam.fov = W < H ? 56 : 42; cam.updateProjectionMatrix();
   }
   const HOME = () => (W < H ? { p: [42, 112, 104], t: [26, 0, -26] } : { p: [30, 66, 74], t: [10, 0, -34] });
-  function home(snap) { out = false; fol = null; near(false); const h = HOME(); go(new THREE.Vector3(...h.p), new THREE.Vector3(...h.t), snap ? 0 : 1.1); }
+  function home(snap, dur = 1.1) { out = false; fol = null; near(false); const h = HOME(); go(new THREE.Vector3(...h.p), new THREE.Vector3(...h.t), snap ? 0 : dur); }
   function go(p, t, dur) { if (!dur) { cam.position.copy(p); ctl.target.copy(t); ctl.update(); tween = null; } else tween = { p0: cam.position.clone(), t0: ctl.target.clone(), p, t, k: 0, d: dur }; }
   /* fixed camera flights for the speed test */
   const FLY = [[[200, 230, 260], [40, 60, 90], [-40, 0, -50]], [[70, 26, 40], [-70, 22, 30], [0, 2, -30]], [[-8, 9, -16], [-44, 8, -4], [-20, 2, -34]], [[60, 40, 70], [-20, 26, 50], [0, 0, -30]], [[30, 14, -26], [-20, 12, -22], [-14, 3, 30]]];
   function fly(i, k) { const [a, b, t] = FLY[i], e = k * k * (3 - 2 * k); tween = null; cam.position.set(lerp(a[0], b[0], e), lerp(a[1], b[1], e), lerp(a[2], b[2], e)); ctl.target.set(...t); }
+  const PATH = [[[-66, 15, 62], [12, 6, -32]], [[-24, 24, 88], [14, 3, -30]], [[34, 46, 88], [22, 2, -28]], [[84, 34, 58], [24, 3, -30]], [[72, 15, 36], [40, 7, -24]], [[22, 13, 44], [46, 7, -20]], [[-30, 17, 40], [28, 5, -30]]], TP = [new THREE.Vector3(), new THREE.Vector3()], par = { x: 0, y: 0 };
+  function seaAt(x, y) { const n = new THREE.Vector2(x / W * 2 - 1, 1 - y / H * 2), r = new THREE.Raycaster(); r.setFromCamera(n, cam); const o = r.ray.origin, d = r.ray.direction; if (d.y > -0.02) return null; const k = -o.y / d.y, X = o.x + d.x * k, Z = o.z + d.z * k; return height(X, Z) < -0.1 ? [X, Z] : null; }
+  function lookRaw(a, t) { tween = null; ctl.maxPolarAngle = 1.62; cam.position.set(...a); ctl.target.set(...t); }
   let out = false;
   function lookOut() { // from the rooftops to the open sea, where the weather comes from
     out = !out; if (!out) return home(), out;
@@ -119,11 +123,12 @@ export async function createEngine(el, quality, base, onStep) {
   renderer.domElement.addEventListener('pointerup', (e) => { if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8 || performance.now() - down[2] > 500) return; ndc.set((e.clientX / W) * 2 - 1, 1 - (e.clientY / H) * 2); ray.setFromCamera(ndc, cam); const who = onPerson && pickPerson(e.clientX, e.clientY); if (who) { onPerson(who); return; } const h = ray.intersectObjects(village.hit, false)[0]; if (!h) { const o = ray.ray, t = -o.origin.y / o.direction.y; if (t > 0 && t < 260) { const x = o.origin.x + o.direction.x * t, z = o.origin.z + o.direction.z * t; if (height(x, z) < -0.35) { fauna.plop(x, z); onPick && onPick('sea'); return; } } } onPick && onPick(h ? h.object.userData.id : null); });
 
   /* adaptive resolution: drops pixels before it ever drops frames */
-  let acc = 0, cnt = 0, good = 0, drops = 0, before = 0, fixed = false;
+  let onHeavy = null, acc = 0, cnt = 0, good = 0, drops = 0, before = 0, fixed = false;
   function adapt(ms) {
     if (ms > 200 || fixed) return; acc += ms; if (++cnt < 50) return; const avg = acc / cnt; acc = cnt = 0;
     if (drops >= 3 && avg > before * 0.93) { fixed = true; scaleDown = 1; resize(); return; }   // not pixel bound (e.g. battery saver at 30 fps): keep the picture sharp
-    if (avg > 21 && useMir) { useMir = false; water.U.uMir.value = 0; return; }
+    if (Q.ultra && avg > 21 && scaleDown > 0.66) { if (!drops++) before = avg; scaleDown *= 0.86; good = 0; resize(); return; }   // ultra gives up pixels first, effects later
+    if (avg > 21 && useMir) { if (Q.ultra && onHeavy) { onHeavy(); onHeavy = null; } useMir = false; water.U.uMir.value = 0; return; }
     if (avg > 21 && usePost) { usePost = false; resize(); return; }
     if (avg > 21 && scaleDown > 0.55) { if (!drops++) before = avg; scaleDown = Math.max(0.55, scaleDown * 0.86); good = 0; resize(); }
     else if (avg < 17.6 && scaleDown < 1 && ++good > 9) { good = 0; scaleDown = Math.min(1, scaleDown * 1.08); resize(); }
@@ -134,6 +139,7 @@ export async function createEngine(el, quality, base, onStep) {
     if (!Q.sh) return; const d = cam.position.distanceTo(ctl.target), want = d < 16 ? 22 : d < 50 ? 48 : d < 95 ? 85 : d < 190 ? 140 : 215; if (want !== half) { half = want; const c = sun.shadow.camera; c.left = -want; c.right = want; c.top = want; c.bottom = -want; c.updateProjectionMatrix(); }
     sz.copy(ctl.target).sub(cam.position).setY(0).normalize().multiplyScalar(half * 0.35).add(ctl.target); const st = half / 16; sun.target.position.set(Math.round(sz.x / st) * st, 0, Math.round(sz.z / st) * st);
   }
+  let blue = 0; const BH = C(0x5b9fdc), BT = C(0x0c2a5e), BS = C(0x6fa6ee);
   function light(hour, wx, dt, first) {
     if (win > 0.01) { let q = hour > 24 ? hour - 24 : hour; q = 12.9 + (q - 12.9) * (1 + 0.42 * win); hour = q < 0 ? q + 24 : q; }   // short winter days
     const w = WX[wx], f = first ? 1 : 1 - Math.exp(-dt * 1.5);
@@ -143,6 +149,7 @@ export async function createEngine(el, quality, base, onStep) {
     let h = hour >= 24 ? hour - 24 : hour, i = 0; if (h < K[0].h) h += 24; while (i < K.length - 1 && K[i + 1].h <= h) i++;
     const a = K[i], b = K[(i + 1) % K.length], bh = i === K.length - 1 ? b.h + 24 : b.h, t = Math.min(1, Math.max(0, (h - a.h) / (bh - a.h)));
     for (const k of ['sc', 'hs', 'hg', 'top', 'hor']) L[k].copy(a[k]).lerp(b[k], t); for (const k of ['si', 'hi', 'lum', 'lamp']) L[k] = lerp(a[k], b[k], t);
+    if (blue > 0.01) { const n = blue * Math.min(1, Math.max(0, 1.15 - L.lum) * 1.5 + 0.22); L.hor.lerp(BH, n * 0.9); L.top.lerp(BT, n * 0.75); L.hs.lerp(BS, n * 0.6); }   // the front page dwells in a true blue hour
     lum.setScalar(L.lum); const cv = cur.cover;
     const top = sky.U.uTop.value.copy(cur.top).multiplyScalar(L.lum).lerp(L.top, 1 - cv), hor = sky.U.uHor.value.copy(cur.hor).multiplyScalar(L.lum).lerp(L.hor, 1 - cv);
     const day = hour > 5.6 && hour < 20.9;
@@ -170,7 +177,7 @@ export async function createEngine(el, quality, base, onStep) {
     if (v.wx === 'storm') { nextBolt -= dt; if (nextBolt <= 0) { flash = 1; nextBolt = 4 + Math.random() * 7; onBolt && onBolt(); } }
     flash = flash > 0.01 ? flash * Math.exp(-dt * 7) + (flash > 0.35 && Math.random() < 0.12 ? 0.25 : 0) : 0;
     water.step(dt, v.wx, first); win += ((v.win || 0) - win) * (first ? 1 : 1 - Math.exp(-dt * 0.5)); village.flame.visible = !!v.lamp && (v.hour > 18.5 || v.hour < 6.5 || v.wx === 'storm' || v.win > 0.5 && v.hour > 16.5); if (village.flame.visible) { const q = 1 + 0.06 * Math.sin(T * 9) + 0.04 * Math.sin(T * 23); village.flame.children[1].scale.setScalar(5 * q); village.flame.children[2].scale.setScalar(19 * q); }
-    light(v.hour, v.wx, dt, first);
+    blue = v.spin ? 1 : v.stage || first ? 0 : blue * Math.exp(-dt * 1.2); light(v.hour, v.wx, dt, first);
     v.sx = dirV.x / Math.max(0.35, dirV.y) * 1.1; v.sz = dirV.z / Math.max(0.35, dirV.y) * 1.1; v.shadow = cur.sun; v.light = Math.min(1, 0.12 + L.lum * (0.45 + 0.55 * cur.sun));
     life.update(dt, v, T, cur.dir, first, cam, fauna); follow(dt); if (frame % 12 === 1) flora.update(cam);
     for (const id of ['konoba', 'bikes', 'workshop']) {
@@ -179,10 +186,14 @@ export async function createEngine(el, quality, base, onStep) {
       if (p.poles) p.poles.visible = b.lvl > 0;
     }
     if (tween) { tween.k = Math.min(1, tween.k + dt / tween.d); const e = 1 - Math.pow(1 - tween.k, 3); cam.position.lerpVectors(tween.p0, tween.p, e); ctl.target.lerpVectors(tween.t0, tween.t, e); if (tween.k >= 1) tween = null; }
-    if (v.spin) { const a = dt * 0.02, x = cam.position.x - ctl.target.x, z = cam.position.z - ctl.target.z; const ang = Math.atan2(x, z); const s = ang > 1.0 ? -1 : ang < 0.15 ? 1 : (update.s || -1); update.s = s; cam.position.x = ctl.target.x + x * Math.cos(a * s) + z * Math.sin(a * s); cam.position.z = ctl.target.z - x * Math.sin(a * s) + z * Math.cos(a * s); }
+    ctl.maxPolarAngle = v.spin ? 1.62 : 1.47;
+    if (v.spin) { // a slow closed flight over the bay, entered from far out at sea
+      const N = PATH.length, u = (v.tt || 0) / 96 * N, i = Math.floor(u) % N, f = u % 1, at = (e) => { for (let k = 0; k < 3; k++) { const [p0, p1, p2, p3] = [N - 1, 0, 1, 2].map((o) => PATH[(i + o) % N][e][k]); TP[e].setComponent(k, 0.5 * (2 * p1 + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (3 * p1 - p0 - 3 * p2 + p3) * f * f * f)); } }; at(0); at(1);
+      const e = 1 - Math.pow(1 - Math.min(1, (v.tt || 0) / 9), 4); if (e < 1) { TP[0].lerpVectors(tmp.set(-26, 5, 190), TP[0], e); TP[1].lerpVectors(tmp.set(6, 14, -40), TP[1], e); }
+      par.x += ((v.px || 0) - par.x) * Math.min(1, dt * 1.6); par.y += ((v.py || 0) - par.y) * Math.min(1, dt * 1.6); if (W < H) { fp.copy(TP[0]).sub(TP[1]).multiplyScalar(0.1); TP[0].add(fp); } cam.position.copy(TP[0]); cam.position.x += par.x * 2.4; cam.position.y -= par.y * 1.6; ctl.target.copy(TP[1]); }
     ctl.target.x = Math.max(-270, Math.min(140, ctl.target.x)); ctl.target.z = Math.max(-150, Math.min(110, ctl.target.z)); ctl.target.y = Math.max(-5, Math.min(12, ctl.target.y));
     ctl.update(); { const fl = close ? Math.max(1.1, height(cam.position.x, cam.position.z) + 1.1) : Math.max(2.5, height(cam.position.x, cam.position.z) + 4); if (cam.position.y < fl) cam.position.y = fl; }
-    if (Q.sh && (frame % (touch ? Math.max(2, Q.every) : Q.every) === 0 || !sun.shadow.map)) renderer.shadowMap.needsUpdate = true;
+    if (Q.sh && (frame % (touch && !Q.ultra ? Math.max(2, Q.every) : Q.every) === 0 || !sun.shadow.map)) renderer.shadowMap.needsUpdate = true;
     void sinceSun;
   }
   /* far away, small things (people, tables, crates, dogs) are left out of the reflection and the shadow map; nobody can see them there */
@@ -191,7 +202,7 @@ export async function createEngine(el, quality, base, onStep) {
   const hidden = [water.mesh, sky.mesh, rain.mesh, spray.mesh, smoke.mesh, ...life.overlays, ...fauna.overlays, ...village.overlays], hiddenFar = [...hidden, ...small]; let mirOn = 0, simT = 0;
   function render() {
     rip.step(simT); simT = 0; { const f = cam.position.distanceTo(ctl.target) > 95; if (f !== far) { far = f; for (const m of tiny) m.castShadow = !f; } }
-    if (mirror) { const calm = useMir && cur.wave < 0.7 && cam.position.y < 130; mirOn = calm ? Math.max(0, 1 - Math.max(0, cam.position.y - 90) / 40) : 0; water.U.uMir.value = mirOn; if (mirOn > 0.02) { if (!touch || frame % 2 || !mirror.used) mirror.render(scene, cam, cam.position.y > 30 ? hiddenFar : hidden); mirror.used = true; } }
+    if (mirror) { const calm = useMir && cur.wave < 0.7 && cam.position.y < 130; mirOn = calm ? Math.max(0, 1 - Math.max(0, cam.position.y - 90) / 40) : 0; water.U.uMir.value = mirOn; if (mirOn > 0.02) { if (!touch || Q.ultra || frame % 2 || !mirror.used) mirror.render(scene, cam, cam.position.y > 30 ? hiddenFar : hidden); mirror.used = true; } }
     if (usePost) post.render(scene, cam); else renderer.render(scene, cam);
   }
 
@@ -200,5 +211,5 @@ export async function createEngine(el, quality, base, onStep) {
 
   function projectAt(x, y, z, o) { tmp.set(x, y, z).project(cam); o.x = (tmp.x * 0.5 + 0.5) * W; o.y = (0.5 - tmp.y * 0.5) * H; o.on = tmp.z < 1 && Math.abs(tmp.x) < 1.05 && Math.abs(tmp.y) < 1.05; return o; }
   resize(); addEventListener('resize', resize); home(true); if (Q.sh) { renderer.shadowMap.needsUpdate = true; }
-  return { life, rip, fauna, followPerson, workView, stageView, arriveView, lookPalace, projectAt, get following() { return fol; }, dist: () => cam.position.distanceTo(ctl.target), set onPerson(f) { onPerson = f; }, set onGone(f) { onGone = f; }, fly, lookOut, gpu: () => { try { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER); } catch (e) { return 'unknown'; } }, update, render, resize, focus, home, project, adapt, renderer, scene, cam, ctl, set onPick(f) { onPick = f; }, set onBolt(f) { onBolt = f; }, get scale() { return scaleDown; }, get fx() { return [useMir && 'mirror', usePost && 'bloom', Q.sh && 'shadows'].filter(Boolean).join(', ') || 'basic'; }, calls: () => { const i = renderer.info; i.autoReset = false; i.reset(); renderer.shadowMap.needsUpdate = Q.sh > 0; render(); const r = [i.render.calls, i.render.triangles]; i.autoReset = true; return r; }, cur };
+  return { life, rip, fauna, followPerson, workView, stageView, arriveView, lookPalace, projectAt, get following() { return fol; }, dist: () => cam.position.distanceTo(ctl.target), set onPerson(f) { onPerson = f; }, set onGone(f) { onGone = f; }, set onHeavy(f) { onHeavy = f; }, fly, lookOut, gpu: () => { try { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER); } catch (e) { return 'unknown'; } }, update, render, resize, focus, lookRaw, seaAt, home, project, adapt, renderer, scene, cam, ctl, set onPick(f) { onPick = f; }, set onBolt(f) { onBolt = f; }, get scale() { return scaleDown; }, get fx() { return [useMir && 'mirror', usePost && 'bloom', Q.sh && 'shadows'].filter(Boolean).join(', ') || 'basic'; }, calls: () => { const i = renderer.info; i.autoReset = false; i.reset(); renderer.shadowMap.needsUpdate = Q.sh > 0; render(); const r = [i.render.calls, i.render.triangles]; i.autoReset = true; return r; }, cur };
 }

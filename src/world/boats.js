@@ -47,7 +47,7 @@ const rig = (b, z, y, h, bow, stern, cover, boom = 2.4) => { rod(b, V(0, y, z), 
 const wheel = (b, x, y, z, r = 0.2) => { b.add(new THREE.TorusGeometry(r, 0.018, 4, 10), M(x, y, z), DARK); b.box(0.05, r, 0.05, x, y - r, z, ID, WHITE); };
 const outboard = (b, x, z) => { b.box(0.18, 0.3, 0.22, x, 0.32, z, ID, DARK); b.box(0.08, 0.5, 0.1, x, -0.15, z, ID, 0x4a5058); };
 
-const MODEL = {
+export const MODEL = {
   sloop: (navy) => (b) => {
     const cv = navy ? 0xe9e2d2 : 0x2f5680; hull(b, { L: 6, W: 1.95, H: 0.56, D: 0.3, tr: 0.82, rake: 0.5, sheer: 0.3, top: navy ? NAVY : WHITE, band: navy ? 0xd9d4c6 : 0x2f5680, deck: 0xe9e4d8 });
     cab(b, 1.12, 2.5, 0.27, 0.54, 0.55, WHITE, { f: 2.4, tw: 0.78, win: [0.3, 0.78] }); b.box(1.3, 0.03, 1.75, 0, 0.51, -1.75, ID, TEAK); for (const s of [-1, 1]) b.box(0.3, 0.16, 1.5, s * 0.52, 0.53, -1.6, ID, 0xf1ece0);

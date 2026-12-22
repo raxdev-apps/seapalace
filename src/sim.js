@@ -67,8 +67,16 @@ export const FISH = {
 export const FISH_IDS = Object.keys(FISH);
 export const LEVELS = [0, 14, 40, 85, 150], RANK = ['Beginner', 'Handy', 'Skilled', 'Expert', 'Master'];
 export const BUY = { bikes: { price: 2600, need: ['bikes'], lvl: 3 }, workshop: { price: 2200, need: ['bikes'], lvl: 2 }, konoba: { price: 8500, need: ['waiter', 'cook'], lvl: 4 }, boats: { price: 6400, need: ['dock', 'fisher'], lvl: 3 } };
-export const LIVING = { summer: 20, winter: 24 };
-const TROUBLE = { 67: ['Winter boots and a decent coat', 65], 78: ['The boiler in your room gave up', 90], 89: ['Two broken shutters after the wind', 55], 101: ['Dentist on the mainland', 110], 112: ['Bus pass and paperwork for the season', 40] };
+export const LIVING = { summer: 20, winter: 28, pantry: 14 };   // winter: fresh food from the shop; with a full pantry only the room is paid
+/* ---- the house in winter: firewood, a pantry and things that break. Prepared in September it is an adventure, unprepared it is dangerous. */
+export const HOUSE = { burn: [0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 1, 1], wood: { pre: 4, win: 7 }, food: { pre: 7, win: 11 }, maxWood: 100, maxFood: 45, from: 40, seal: 60, pay: 0 };
+export const FAULTS = {
+  roof: { name: L('The roof leaks', 'Streha pušča', 'Krov propušta'), text: L('Damp walls. One more log every night.', 'Vlažne stene. Vsako noč zgori eno poleno več.', 'Vlažni miri. Svaku noć gori jedna cipanica više.'), fix: 95, mat: 25, e: 30 },
+  stove: { name: L('The stove is cracked', 'Peč je počila', 'Peć je pukla'), text: L('No fire, no warm night.', 'Brez ognja ni tople noči.', 'Bez vatre nema tople noći.'), fix: 80, mat: 15, e: 24 },
+  pipe: { name: L('A frozen pipe', 'Zamrznjena cev', 'Smrznuta cijev'), text: L('You buy water by the bottle, €6 a day.', 'Vodo kupuješ po steklenicah, 6 € na dan.', 'Vodu kupuješ na boce, 6 € na dan.'), fix: 70, mat: 15, e: 20 },
+  shutter: { name: L('A torn shutter', 'Odtrgana polkna', 'Išćupana škura'), text: L('The next storm comes straight into the pantry.', 'Naslednja nevihta pride naravnost v shrambo.', 'Iduća nevera ulazi ravno u smočnicu.'), fix: 60, mat: 12, e: 18 }
+};
+const TROUBLE = { 67: ['Winter boots and a decent coat', 65], 101: ['Dentist on the mainland', 110], 112: ['Bus pass and paperwork for the season', 40] };
 export const BIZ_IDS = ['workshop', 'bikes', 'konoba', 'boats'];
 /* who comes to the bay: share of arrivals, what one spends, how often each kind walks in */
 export const TIERS = {
@@ -154,7 +162,40 @@ export class Sim {
   get owner() { return BIZ_IDS.some((i) => this.s.biz[i].lvl > 0); }
   skill(j) { const x = this.s.me.xp[j] || 0; let l = 1; while (l < 5 && x >= LEVELS[l]) l++; return l; }
   topSkill() { return Math.max(...Object.keys(JOBS).map((j) => this.skill(j))); }
-  living() { return this.summer ? LIVING.summer : LIVING.winter; }
+  living() { return this.summer ? LIVING.summer : (this.house.food > 0 ? LIVING.pantry : LIVING.winter) + (this.broken('pipe') ? 6 : 0); }
+  /* ---- the house in winter ---- */
+  get house() { const s = this.s; if (!s.house) s.house = s.day % YEAR >= 60 ? { wood: 25, food: 10, broke: [], cold: 0, seal: 0 } : { wood: 0, food: 0, broke: [], cold: 0, seal: 0 }; return s.house; }   // an older save that wakes up in winter gets a small stock
+  get houseOpen() { return !this.summer || this.s.day % YEAR >= HOUSE.from; }
+  broken(k) { return this.house.broke.some((b) => b.k === k); }
+  burn(d = 0) { const m = Math.floor((this.s.day + d) / DAYS_PER_MONTH) % 12, b = HOUSE.burn[m]; return b ? b + (this.broken('roof') ? 1 : 0) + (!d && this.wild ? 1 : 0) : 0; }
+  woodNeed() { let n = 0; const d0 = this.s.day % YEAR; for (let d = Math.max(60, d0); d < YEAR; d++) n += HOUSE.burn[Math.floor(d / DAYS_PER_MONTH)]; return Math.min(HOUSE.maxWood, round(n * 1.15)); }
+  woodDays() { let w = this.house.wood, n = 0; while (n < 60) { const b = Math.max(1, this.burn(n)); if (w < b) break; w -= b; n++; } return n; }
+  stockPrice(k) { return HOUSE[k][this.summer ? 'pre' : 'win']; }
+  stock(k, n) {
+    const h = this.house, c = this.stockPrice(k), room = (k === 'wood' ? HOUSE.maxWood : HOUSE.maxFood) - h[k]; if (!this.houseOpen) return this.no(L('Stipe starts cutting in September.', 'Stipe začne sekati septembra.', 'Stipe počinje ciplat u devetom misecu.'));
+    if (!this.summer && this.wild) return this.no(L('Nothing is delivered in this wind.', 'V tem vetru nihče ne dostavlja.', 'Po ovon vitru niko ne dostavja.')); n = Math.min(n, room); if (n < 1) return this.no(L('There is no more room.', 'Ni več prostora.', 'Nema više mista.')); if (this.s.cash < n * c) return this.no(L('Not enough money.', 'Premalo denarja.', 'Nema dosta šoldi.'));
+    h[k] += n; this.pay(n * c, 'house'); return this.done('build');
+  }
+  /* by hand, once a day: driftwood after a storm, fallen branches otherwise */
+  gather() {
+    const s = this.s, m = s.me, h = this.house; if (!this.houseOpen) return this.no(L('Too early for firewood.', 'Za drva je še prezgodaj.', 'Još je rano za drva.')); if (s.today.gath) return this.no(L('Enough for today.', 'Za danes je dovolj.', 'Dosta za danas.')); if (this.wild) return this.no(L('Not in this wind.', 'Ne v tem vetru.', 'Ne po ovon vitru.')); if (m.sick || m.energy < 28) return this.no(L('You are too tired.', 'Premalo moči.', 'Nemaš snage.')); if (h.wood >= HOUSE.maxWood) return this.no(L('There is no more room.', 'Ni več prostora.', 'Nema više mista.'));
+    const drift = s.blew === s.day - 1, n = drift ? 6 : 3; s.today.gath = 1; m.energy -= 16; h.wood = Math.min(HOUSE.maxWood, h.wood + n); return this.done('hammer', `${drift ? L('Driftwood after the storm', 'Naplavljen les po nevihti', 'Drva šta ih je more izbacilo') : L('Branches from the forest', 'Veje iz gozda', 'Grane iz šume')}: +${n}`);
+  }
+  sealHouse() { const h = this.house, m = this.s.me, y = this.year; if (h.seal === y) return this.no(L('Already done.', 'Že narejeno.', 'Već je učinjeno.')); if (!this.houseOpen) return this.no(''); if (this.s.cash < HOUSE.seal) return this.no(L('Not enough money.', 'Premalo denarja.', 'Nema dosta šoldi.')); if (m.energy < 30) return this.no(L('You are too tired.', 'Premalo moči.', 'Nemaš snage.')); h.seal = y; m.energy -= 20; this.pay(HOUSE.seal, 'house'); return this.done('hammer', L('Roof, stove and shutters checked', 'Streha, peč in polkna pregledani', 'Krov, peć i škure pregledani')); }
+  faultCost(b) { return round(FAULTS[b.k].fix * (this.s.day - b.d >= 4 ? 1.5 : 1)); }
+  mend(k, self) {
+    const h = this.house, b = h.broke.find((q) => q.k === k), F = FAULTS[k], m = this.s.me; if (!b) return this.no(''); if (this.wild && k !== 'stove') return this.no(L('Not in this wind.', 'Ne v tem vetru.', 'Ne po ovon vitru.')); const c = self ? F.mat : this.faultCost(b);
+    if (this.s.cash < c) return this.no(L('Not enough money.', 'Premalo denarja.', 'Nema dosta šoldi.')); if (self && (m.sick || m.energy < F.e + 6)) return this.no(L('You are too tired.', 'Premalo moči.', 'Nemaš snage.')); this.pay(c, 'house'); if (self) { m.energy -= F.e; m.will = clamp(m.will + 5, 0, 100); } else this.trust('stipe', 1); h.broke = h.broke.filter((q) => q !== b); return this.done('hammer', L('Fixed', 'Popravljeno', 'Popravjeno'));
+  }
+  houseNight() {
+    const s = this.s, h = this.house, m = s.me; if (this.wild) s.blew = s.day; if (this.summer) return;
+    const storm = this.weather === 'storm'; if (storm && this.broken('shutter') && h.food) { const n = Math.min(5, h.food); h.food -= n; this.note(L('Rain through the torn shutter spoiled part of the pantry.', 'Dež je skozi odtrgana polkna uničil del zalog.', 'Kiša je kroz škuru uništila dija smočnice.'), 'bad'); }
+    if (h.food > 0) h.food--; else if (storm) { m.energy = clamp(m.energy - 14, 0, 100); m.will = clamp(m.will - 5, 0, 100); this.note(L('The shop is shut and the pantry is empty. You go to bed on an empty stomach.', 'Trgovina je zaprta, shramba prazna. Spat greš s praznim želodcem.', 'Butiga je zatvorena, smočnica prazna. Ideš leć praznoga štumika.'), 'bad'); }
+    const b = this.burn(), warm = !this.broken('stove') && h.wood >= b; if (warm) { h.wood -= b; h.cold = 0; } else {
+      h.cold++; m.energy = clamp(m.energy - 18, 0, 100); m.will = clamp(m.will - 4, 0, 100); if (h.cold === 1) this.note(this.broken('stove') ? L('The stove is dead. You can see your breath.', 'Peč ne gori. Vidiš svojo sapo.', 'Peć ne gori. Vidiš svoj dah.') : L('The firewood is gone. You sleep in your coat.', 'Drv je zmanjkalo. Spiš v plašču.', 'Nestalo je drva. Spavaš u kaputu.'), 'bad');
+      if (h.cold >= 2 && !m.sick && this.rnd() < 0.3) { m.sick = 4; this.pay(60, 'doctor'); this.note(L('The cold got into your chest. Four days in bed, €60 for the doctor.', 'Mraz ti je legel na pljuča. Štiri dni v postelji, 60 € za zdravnika.', 'Zima ti je sila na prsa. Četiri dana u posteji, 60 € za likara.'), 'bad'); } }
+    if (s.day % YEAR < 114 && h.broke.length < 2 && this.rnd() < (storm ? 0.42 : this.weather === 'bura' ? 0.17 : 0.035) * (h.seal === this.year ? 0.45 : 1)) { const free = Object.keys(FAULTS).filter((k) => !this.broken(k)), k = free[Math.floor(this.rnd() * free.length)]; h.broke.push({ k, d: s.day + 1 }); this.note(`${FAULTS[k].name}.`, 'bad'); this.emit('fault', { k }); }
+  }
   heat() { return (this.month === 2 || this.month === 3) && this.weather === 'sunny' ? 1.2 : 1; }
   /* why there is no work today: '' or a reason; shutFor: season, rota, storm or bura */
   shut(j, d = 0) { const k = this.shutFor(j, d); return k ? { season: JOBS[j].winter ? 'Needs you from November' : 'Closed until May', rota: 'Not on the rota today', sea: L('Nobody goes out in this wind', 'V tem vetru nihče ne gre na morje', 'Po ovon vitru niko ne gre na more'), storm: 'Closed in the storm', bura: 'No rentals in Bura' }[k] : ''; }
@@ -235,7 +276,7 @@ export class Sim {
     this.checkGoal(); this.emit('paid', { job: j, wage: w, tips: t, got, res, energy: e, up: up > was ? up : 0 }); return { wage: w, tips: t, got, energy: e, up: up > was ? up : 0 };
   }
   liveDay() { // food, room, sleep, spirits
-    const s = this.s, m = s.me, worked = s.today.worked, cost = this.living() - (worked && JOBS[m.job] && JOBS[m.job].at === 'konoba' ? 6 : 0); this.pay(cost, 'living');
+    const s = this.s, m = s.me, worked = s.today.worked, cost = this.living() - (worked && JOBS[m.job] && JOBS[m.job].at === 'konoba' ? 6 : 0); this.pay(cost, 'living'); this.houseNight();
     let e = worked ? 29 : m.sick ? 34 : 46, w = this.summer ? (worked ? -1.6 : 7) : worked ? -3.2 : -2.4; if (this.wild) w -= 1.5;
     if (m.friends && m.will < 45 && !m.sick && !(this.weather === 'storm') && s.cash > 15) { w += this.summer ? 13 : 16; e -= 5; this.pay(10, 'friends'); if (!s.today.said) this.note('An evening with friends. You laugh for the first time in days.', 'good'); }
     m.energy = clamp(m.energy + e * (m.will < 25 ? 0.8 : 1), 0, 100); m.will = clamp(m.will + w, 0, 100);
@@ -587,6 +628,7 @@ export class Sim {
     this.startDay();
     this.checkGoal();
     if (s.day % YEAR === BOAT_SEASON) this.note(L('The catamaran has stopped for this year. Until May the only way on and off the island is the ferry in Sobrica.', 'Katamaran je za letos nehal voziti. Do maja je edina pot na otok in z njega trajekt v Sobrici.', 'Katamaran je za ovu godinu sta. Do svibnja se na otok i ća gre samo trajekton iz Sobrice.'), 'warn');
+    if (s.day % YEAR === HOUSE.from + 1) this.note(L('Stipe is splitting firewood. A good moment to think about winter.', 'Stipe seka drva. Dober čas za misel na zimo.', 'Stipe cipa drva. Vrime je mislit na zimu.'), 'info');
     if (s.day % YEAR === 60) this.emit('winter');
     if (s.day % YEAR === 0) this.emit('year', { year: this.year - 1 });
     this.emit('newday'); this.emit('change');

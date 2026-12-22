@@ -123,7 +123,7 @@ export function createWater(T, q) {
       }`
   });
   // rings: dense in the bay, sparse at the horizon
-  const seg = q === 'low' ? 80 : 120, R = [0]; let r = 0, st = q === 'low' ? 3.6 : 2.5; while (r < 2400) { r += st; R.push(r); if (r > 130) st *= 1.13; }
+  const seg = q === 'low' ? 80 : q === 'ultra' ? 180 : 120, R = [0]; let r = 0, st = q === 'low' ? 3.6 : 2.5; while (r < 2400) { r += st; R.push(r); if (r > 130) st *= 1.13; }
   const pos = [], idx = []; for (const o of R) for (let i = 0; i <= seg; i++) { const a = (i / seg) * Math.PI * 2; pos.push(Math.cos(a) * o - 60, 0, Math.sin(a) * o + 40); }
   for (let j = 0; j < R.length - 1; j++) for (let i = 0; i < seg; i++) { const a = j * (seg + 1) + i, b = a + seg + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx);

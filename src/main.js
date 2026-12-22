@@ -1,8 +1,10 @@
 import { createEngine, guessQuality } from './world/engine.js';
+import { zmoreUltra } from './moc.js';
+import { naslov } from './naslov.js';
 import { Shift } from './shift.js';
 import { Sim, DEMAND, TICKS, DAY_SECONDS, hourOf, BIZ, MONTHS, JOBS, FISH, FISH_IDS } from './sim.js';
 import { createUI } from './ui.js';
-import { CAST, L, HEARD } from './story.js';
+import { CAST, L, HEARD, SCENES as SCENES3 } from './story.js';
 import { dnevnik } from './dnevnik.js';
 import { telefon } from './telefon.js';
 import { trgovina } from './rx.js';
@@ -16,11 +18,11 @@ const load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch 
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: play on without saving */ } };
 
 const app = {
-  version: '1.3.1', lang: LANG, music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
+  version: '1.7.0', ultra: () => (moc === null ? (moc = zmoreUltra()) : moc), lang: LANG, music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
   opts: Object.assign({ sound: true, music: true, song: 'theme', hold: true, q: guessQuality() }, load(OPT) || {}),
-  bench: null, startBench, sim: null, look: () => eng.lookOut(), unlock, setSpeed, setOpt, newGame, play, pickNew: true, choose: (...a) => choose(...a), startShift: (k, b) => startShift(k, b), sceneDone, look3: (k) => lookAt(k), endShift: (e) => endShift(e), island: (w) => island(w), canWork3: () => canWork3(), leave: () => { ui.who(null); eng.home(); }, shift: null, ask: 0, onPanel, onModal
+  bench: null, startBench, sim: null, look: () => eng.lookOut(), unlock, setSpeed, setOpt, newGame, play, pickNew: true, choose: (...a) => choose(...a), startShift: (k, b) => startShift(k, b), sceneDone, look3: (k) => lookAt(k), endShift: (e) => endShift(e), island: (w) => island(w), canWork3: () => canWork3(), canScene3: (sc) => canScene3(sc), scene3: () => scene3(), leave: () => { ui.who(null); eng.home(); }, shift: null, ask: 0, onPanel, onModal
 };
-let eng, ui, acc = 0, prev = 0, slow = 0, popT = 0, saveT = 0, storyT = 0, hearT = 3;
+let moc = null, nas = null, eng, ui, acc = 0, prev = 0, slow = 0, popT = 0, saveT = 0, storyT = 0, hearT = 3;
 
 function wire() {
   app.sim.on((t, d) => {
@@ -35,7 +37,7 @@ function wire() {
 }
 function save() { if (app.mode === 'play') store(KEY, app.sim.s); }
 function setSpeed(v) { app.speed = v; if (v) app.last = v; ui.speed(v); }
-function setOpt(k, v) { app.opts[k] = v; store(OPT, app.opts); if (k === 'sound') setSound(v); if (k === 'music') setMusic(v); if (k === 'song') { setSong(v); if (!app.opts.music) setOpt('music', true); } if (k === 'lang') { try { localStorage.setItem('seapalace.lang', v); } catch (e) { /* private mode */ } save(); location.reload(); } if (k === 'q') { save(); location.reload(); } ui.refresh(); }
+function setOpt(k, v) { app.opts[k] = v; store(OPT, app.opts); if (k === 'sound') setSound(v); if (k === 'music') setMusic(v); if (k === 'song') { setSong(v); if (!app.opts.music) setOpt('music', true); } if (k === 'lang') { try { localStorage.setItem('seapalace.lang', v); } catch (e) { /* private mode */ } save(); location.reload(); } if (k === 'q') { try { localStorage.removeItem('sp.poskus.q'); } catch (e) { /* private mode */ } save(); location.reload(); } ui.refresh(); }
 function onPanel(id) { app.held = !!id && app.opts.hold; if (id) { ui.who(null); if (id === 'me' && eng.life.P.find('me') >= 0) eng.followPerson('me'); else eng.focus(id, true); } else if (app.mode === 'play' && !app.shift) eng.home(); }
 /* the first choice of the game: who you are */
 function pick(fresh) { app.mode = 'pick'; app.pickNew = fresh; app.pick = 'f'; ui.pickScreen(); eng.stageView(); }
@@ -52,11 +54,14 @@ function shiftStep(dt) {
   if (sh.over) endShift();
 }
 /* ---- the 3D island: a page of its own (voznja/), so a phone never holds two worlds. The day waits here until you are back. ---- */
-function canWork3() { const g = app.sim, j = g.s.me.job, J = JOBS[j]; return (j === 'bikes' || j === 'fisher') && g.working && g.hour >= J.from - 0.4 && g.hour < J.to - 1.5; }
-function island(work) {
+function canWork3() { const g = app.sim, j = g.s.me.job, J = JOBS[j]; return /^(bikes|fisher|dock|waiter)$/.test(j) && g.working && g.hour >= J.from - 0.4 && g.hour < J.to - 1.5; }
+/* a scene can be played where it happens; storms, the first day and scenes that start work stay in the bay */
+function canScene3(sc) { const g = app.sim; return app.mode === 'play' && !g.wild && g.s.day > 0 && !/^(home|light|lamp|great)$/.test(sc.id) && !(sc.opt || []).some((o) => o.fx && o.fx.do) && !(sc.fx && sc.fx.do) && !(document.documentElement.dataset.no3 === '1'); }
+function scene3() { if (app.sim.wild) return; const p = ui.sceneAway(); if (p) island(0, p); }
+function island(work, scena) {
   const g = app.sim, s = g.s, m = s.me; if (app.mode !== 'play' || app.shift || app.bench || (work && !canWork3())) return; if (g.wild) { sfx.no(); ui.toast(L('Not in this wind. The island waits for a calm day.', 'Ne v tem vetru. Otok počaka na miren dan.', 'Ne po ovon vitru. Otok čeka bonacu.'), 'bad'); return; }
-  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7), jb = m.job === 'fisher' ? 'fisher' : 'bikes', J = JOBS[jb]; s.most = { id, day: s.day, work: work ? 1 : 0 }; app.ask = 0; save();
-  store(OUT, { v: 1, id, at: Date.now(), work: work ? 1 : 0, job: jb, nal: s.today.errand ? [s.today.errand] : [], ribe: Object.fromEntries(FISH_IDS.map((k) => [k, FISH[k].w[g.month]])), lang: document.documentElement.lang, g: m.g, name: m.name, cash: Math.round(s.cash), day: s.day, month: g.month, hour: g.hour, energy: m.energy, q: app.opts.q, sound: app.opts.sound, shift: { level: g.skill(jb), energy: m.energy, heat: g.heat(), busy: 0.7 + Math.min(1.2, g.tipsOf('bikes') / JOBS.bikes.tip) * 0.4, tip: g.tipsOf('bikes') * 0.085 } }); try { localStorage.removeItem(BACK); } catch (e) { /* private mode */ }
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7), jb = /^(fisher|dock|waiter)$/.test(m.job) ? m.job : 'bikes'; s.most = { id, day: s.day, work: work ? 1 : 0, ...(scena ? { scena: scena.id } : {}) }; app.ask = 0; save();
+  store(OUT, { v: 1, id, at: Date.now(), work: work ? 1 : 0, scena: scena || null, job: jb, nal: s.today.errand ? [s.today.errand] : [], ribe: Object.fromEntries(FISH_IDS.map((k) => [k, FISH[k].w[g.month]])), lang: document.documentElement.lang, g: m.g, name: m.name, cash: Math.round(s.cash), day: s.day, month: g.month, hour: g.hour, energy: m.energy, q: app.opts.q, sound: app.opts.sound, shift: { level: g.skill(jb), energy: m.energy, heat: g.heat(), busy: 0.7 + Math.min(1.2, g.tipsOf(jb) / Math.max(1, JOBS[jb].tip)) * 0.4, tip: g.tipsOf(jb) * 0.085 } }); try { localStorage.removeItem(BACK); } catch (e) { /* private mode */ }
   document.getElementById('title').hidden = true;
   if (window.SP_BAY) { openFrame(''); return; }   // private test page: the island opens over the bay
   location.href = 'voznja/';
@@ -68,12 +73,13 @@ function testBack() { delete dn.T.vrni; dn.zapisi(); tel.kartica(); }
 function islandBack() {
   const g = app.sim, s = g.s, b = load(BACK), w = s.most; try { localStorage.removeItem(BACK); localStorage.removeItem(OUT); } catch (e) { /* private mode */ } if (!w) return; delete s.most; if (!b || b.id !== w.id || s.day !== w.day) { save(); return; }
   if (b.km >= 0.3) { g.cheer(6, 'island'); ui.toast(`${L('The island did you good', 'Otok ti je dobro del', 'Otok ti je legâ')}: ${b.km.toFixed(1).replace('.', LANG === 'en' ? '.' : ',')} km`, 'good'); }
-  const r = b.res; if (w.work && r && g.s.me.job === 'bikes' && g.working) { const n = (v, hi) => Math.max(0, Math.min(hi, +v || 0)), res = { served: Math.round(n(r.served, 60)), lost: Math.round(n(r.lost, 60)), tips: Math.round(n(r.tips, 160)), quality: n(r.quality, 1), energy: n(r.energy, 100) }; g.live = true; while (g.hour < JOBS.bikes.to && s.tick < TICKS - 1 && s.day === w.day) g.tickOnce(); g.live = false; const pay = g.finishWork(res); ui.shiftDone({ job: 'bikes' }, res, pay); }
+  const r = b.res; if (w.work && r && /^(bikes|dock|waiter)$/.test(g.s.me.job) && g.working) { const jb = g.s.me.job; const n = (v, hi) => Math.max(0, Math.min(hi, +v || 0)), res = { served: Math.round(n(r.served, 60)), lost: Math.round(n(r.lost, 60)), tips: Math.round(n(r.tips, 160)), quality: n(r.quality, 1), energy: n(r.energy, 100) }; g.live = true; while (g.hour < JOBS[jb].to && s.tick < TICKS - 1 && s.day === w.day) g.tickOnce(); g.live = false; const pay = g.finishWork(res); ui.shiftDone({ job: jb }, res, pay); }
   if (w.work && r) mrx(45); if (b.ribe && b.ribe.n > 0) { mrx(50); rx.steje('ribe', Math.min(25, b.ribe.n | 0)); } if (b.nal && b.nal.k) { mrx(60 + 60 * Math.max(0, Math.min(1, +b.nal.q || 0))); if (b.nal.k === 'kolo') rx.steje('kolo'); }
   const f = b.ribe; if (f && f.ulov) { const n = Math.max(0, Math.min(25, +f.n || 0)), q = Math.max(0, Math.min(1, +f.q || 0)), list = FISH_IDS.flatMap((k) => Array(Math.max(0, Math.min(25, f.ulov[k] | 0))).fill(k));
     if (f.izm && w.work && g.s.me.job === 'fisher' && g.working) { const res = { served: Math.round(n * 2.2), lost: Math.max(0, Math.min(30, f.usle | 0)), tips: 0, quality: q, energy: Math.max(8, Math.min(40, +f.e || 20)) }; g.live = true; while (g.hour < JOBS.fisher.to && s.tick < TICKS - 1 && s.day === w.day) g.tickOnce(); g.live = false; const pay = g.finishWork(res, list); ui.shiftDone({ job: 'fisher' }, res, pay); }
     else if (!f.izm) { const got = g.seaTrip(n, q, list); if (got) ui.toast(`${L('In your crates', 'V tvojih kašetah', 'U tvojin kašetama')}: ${Object.entries(got).map(([k, v]) => `${FISH[k].name.toLowerCase()} ${v}`).join(', ')}`, 'good'); } }
   if (b.nal && b.nal.k) { const p = g.errand(b.nal.k, b.nal.q); if (p) ui.toast(`${L('Errand done', 'Naloga opravljena', 'Zadatak odrađen')}: +${LANG === 'en' ? '€' + p : p + ' €'}`, 'good'); }
+  if (b.scena && w.scena === b.scena.id && !s.story.seen.includes(w.scena)) { const sc = SCENES3.find((q) => q.id === w.scena), o = sc && sc.opt ? sc.opt[b.scena.i] : null; if (sc && (!sc.opt || o)) { const c = o && o.fx && o.fx.cash < 0 ? -o.fx.cash : 0; if (s.cash >= c) sceneDone(sc, o ? o.fx : sc.fx); } }
   save(); ui.hud();
 }
 const eur2 = (v) => '€' + (v % 1 ? v.toFixed(2) : v);
@@ -117,7 +123,7 @@ function onModal(v) { app.modal = v; }
 function newGame() { pick(true); return; app.sim = new Sim(); wire(); if (app.mode === 'title') play(true); else { save(); setSpeed(1); ui.hud(); ui.pinState(); eng.home(); } }
 function play(fresh) {
   if (fresh || !app.sim.s.me.g) return pick(!!fresh);
-  app.mode = 'play'; view.snap = true; ui.enter(); ui.hud(); ui.pinState(); setSpeed(1); eng.home(); if (app.sim.s.most && !load(BACK)) delete app.sim.s.most; save(); if (app.sim.s.over) ui.over();
+  app.mode = 'play'; view.snap = true; ui.enter(); ui.hud(); ui.pinState(); setSpeed(1); eng.home(false, app.arrive ? 1.1 : 2.8); app.arrive = 1; if (nas) { nas.stop(); nas = null; } if (app.sim.s.most && !load(BACK)) delete app.sim.s.most; save(); if (app.sim.s.over) ui.over();
 }
 
 /* what the 3D view needs to know, rebuilt in place every frame (no garbage) */
@@ -125,8 +131,8 @@ const view = { hour: 9, wx: 'sunny', crowd: 0, riders: 0, parked: 0, tables: 0, 
 const CW = { sunny: 1, jugo: 0.6, bura: 0.14, storm: 0.02 }, bell = (h, a, b, e) => Math.max(0, Math.min(1, (h - a) / e, (b - h) / e));
 const LV = { boats: (m) => (m < 6 ? 3 : 1), konoba: (m) => (m < 6 ? 5 : 1), bikes: (m) => (m < 6 ? 3 : 1), workshop: () => 2 };   // how the village runs while others own it
 function fill(frac, ts) {
-  const g = app.sim, s = g.s, title = app.mode === 'title' || app.mode === 'pick' || !!app.bench, h = app.bench ? SCENES[app.bench.i][1] : app.mode === 'pick' ? 17.2 : title ? 18.7 : hourOf(Math.min(0.9999, (s.tick + frac) / TICKS)), wx = app.bench ? SCENES[app.bench.i][2] : title ? 'sunny' : g.weather, m = title ? 3 : g.month;
-  const v = view, cw = CW[wx], d = DEMAND[m]; v.hour = h; v.wx = wx; v.spin = app.mode === 'title' && !app.bench; v.pace = title ? 4 : Math.max(1, ts);
+  const g = app.sim, s = g.s, title = app.mode === 'title' || app.mode === 'pick' || !!app.bench, h = app.bench ? SCENES[app.bench.i][1] : app.mode === 'pick' ? 17.2 : title ? (nas ? nas.hour() : 21.1) : hourOf(Math.min(0.9999, (s.tick + frac) / TICKS)), wx = app.bench ? SCENES[app.bench.i][2] : title ? 'sunny' : g.weather, m = title ? 3 : g.month;
+  const v = view, cw = CW[wx], d = DEMAND[m]; v.hour = h; v.wx = wx; v.spin = app.mode === 'title' && !app.bench; if (v.spin && nas) { v.tt = nas.still ? 40 : nas.t; v.px = nas.px; v.py = nas.py; } v.pace = title ? 4 : Math.max(1, ts);
   v.crowd = title ? 0.8 : (0.05 + d * 0.95) * cw * bell(h, 6.5, 24.5, 2.5) * (0.6 + s.rep * 0.08);
   const mineB = s.biz.bikes.lvl, bopen = mineB || (d > 0.15 && cw > 0.5), rented = mineB ? s.today.bikes : Math.round(d * 13 * cw * bell(h, 8, 19, 2)), fleet = BIZ.bikes.fleet[(mineB || 3) - 1], out = title ? 5 : h > 8 && h < 19 && !s.prep.bikes ? Math.min(10, Math.ceil(rented * 0.6)) : 0;
   v.riders = out; v.parked = s.prep.bikes || wx === 'storm' ? 0 : !mineB && !bopen && !title ? 3 : Math.max(0, fleet - (h < 19 ? rented : 0));
@@ -150,7 +156,7 @@ function step(dt, first) {
   if (app.ask > 0 && !app.modal && !app.held) { app.ask -= dt; if (app.ask <= 0) app.ask = 0; }
   const running = app.mode === 'play' && !app.shift && !app.ask && !app.held && !app.modal && !app.bench && app.speed > 0 && !ui.talking && !app.sim.s.over, ts = running ? app.speed : 0;
   if (running) { acc += dt * ts; let n = 0; while (acc >= SPT && n++ < 8) { acc -= SPT; app.sim.tickOnce(); if (app.modal || app.sim.s.over) { acc = 0; break; } } }
-  eng.update(dt, fill(acc / SPT, ts), first); view.snap = false; ambience(view.wx, dt, view.hour);
+  if (nas && app.mode === 'title') nas.step(dt); eng.update(dt, fill(acc / SPT, ts), first); view.snap = false; ambience(view.wx, dt, view.hour);
   if (app.shift) ui.shiftFrame(eng, app.shift); ui.heardFrame(eng, dt); if ((hearT -= dt) < 0) { hearT = 1.5 + Math.random() * 2.2; hear(); }
   if (app.mode === 'play') { ui.placePins(eng); if ((slow += dt) > 0.25) { slow = 0; ui.hud(); ui.pinState(); ui.needle(); ui.refresh(); } if ((popT += dt) > 0.45) { popT = 0; ui.flushPops(eng); } if ((saveT += dt) > 20) { saveT = 0; save(); } }
 }
@@ -162,12 +168,13 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });   
 
 async function boot() {
   const paint = () => new Promise((r) => { const t = setTimeout(r, 60); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); r(); }, 0)); });
-  document.getElementById('title').classList.add('boot'); document.documentElement.classList.toggle('hq', app.opts.q === 'high' && !matchMedia('(pointer:coarse)').matches);
+  document.getElementById('title').classList.add('boot'); document.documentElement.classList.toggle('hq', /high|ultra/.test(app.opts.q) && !matchMedia('(pointer:coarse)').matches);
   setSound(app.opts.sound); setMusic(app.opts.music); setSong(app.opts.song); const s = load(KEY); app.opts.ask = app.opts.ask !== false; app.sim = new Sim(s && s.v === 1 ? s : null); ui = createUI(app); rx = trgovina({ modal: ui.modal, zapri: ui.closeModal, toast: ui.toast, sim: () => app.sim && app.sim.s, reza: () => SLOT, naReza: () => { save(); try { localStorage.setItem('seapalace.mesto', SLOT === 2 ? '1' : '2'); } catch (e) { /* private mode */ } app.mode = 'title'; location.reload(); } }); app.shop = () => rx.odpri(); wire(); ui.bar(0.3); await paint();
   try { eng = await createEngine(document.getElementById('world'), app.opts.q, 'map/', (v) => ui.bar(0.3 + v * 0.45)); } catch (e) { console.error(e); document.getElementById('t-line').textContent = (/map|fetch|webp|png/i.test(e.message) ? 'The map could not be loaded. Check the connection and reload.' : 'This device cannot show 3D graphics. Try another browser, or turn on hardware acceleration.'); document.getElementById('t-act').innerHTML = ''; return; }
   eng.onPick = (id) => { if (app.mode !== 'play' || app.shift) return; if (id === 'sea') { sfx.plop(); if (!ui.open && !eng.following) return; id = null; } if (id) { sfx.tap(); ui.show(id); } else { ui.hide(); if (eng.following) { ui.who(null); eng.home(); } } }; eng.onBolt = sfx.thunder; eng.fauna.onSight = () => { if (app.mode !== 'play' || app.shift || app.bench) return; sfx.dolphin(); const w = app.sim.cheer(4, 'dolphins'); ui.toast('Dolphins in the bay!' + (w ? ' Spirits +4' : ''), 'good'); }; eng.onGone = () => { if (app.mode !== 'play' || app.shift) return; if (ui.open) eng.focus(ui.open, true); else { ui.who(null); eng.home(); } }; eng.onPerson = (k) => { if (app.mode === 'pick') { if (k === 'mef' || k === 'mem') ui.pickSet(k[2]); return; } if (app.mode !== 'play' || app.shift) return; if (k[0] === 'c' && +k[1] >= 0) { sfx.meow(); eng.fauna.pet(+k[1]); if (app.sim.cheer(2, 'cat')) ui.toast('Spirits +2', 'good'); ui.hide(); ui.who(k); eng.followPerson(k); return; } sfx.tap(); ui.hide(); if (k === 'me') return ui.show('me'); ui.who(k); eng.followPerson(k); };
-  const cv = eng.renderer.domElement; cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); dn.dogodek('zaliv: grafika se je izgubila'); save(); }); cv.addEventListener('webglcontextrestored', () => location.reload());
-  ui.bar(0.8); await paint(); step(0.016, true); eng.render(); ui.bar(1); await paint();
+  eng.onHeavy = () => { if (!app.bench) ui.toast({ sl: 'Ultra je za to napravo zahtevna. Če zatika, izberi Visoko.', hr: 'Ultra je za ovaj uređaj zahtjevna. Ako zapinje, izaberi Visoku.' }[app.lang] || 'Ultra is heavy for this device. If it stutters, choose High.'); };
+  const cv = eng.renderer.domElement; cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); dn.dogodek('zaliv: grafika se je izgubila'); if (app.opts.q === 'ultra') { app.opts.q = 'high'; store(OPT, app.opts); } save(); }); cv.addEventListener('webglcontextrestored', () => location.reload());
+  nas = naslov(eng, sfx.plop); ui.bar(0.8); await paint(); step(0.016, true); eng.render(); ui.bar(1); await paint();
   ui.title(s && s.v === 1 ? `${(s.day % 10) + 1} ${MONTHS[Math.floor(s.day / 10) % 12]}, year ${Math.floor(s.day / 120) + 1}` : ''); prev = performance.now(); if (app.sim.s.most && s && s.v === 1 && app.sim.s.me.g) { const b = load(BACK); if (b && b.id === app.sim.s.most.id) { play(false); islandBack(); } }
   rx.preveri(); tel = telefon(dn, { zazeni: testRun, zapri: () => ui.closeModal(), modal: ui.modal }); dn.pripravljen(); if (location.hash === '#telefon') { if (!dn.T) dn.zacni(); history.replaceState(null, '', location.pathname + location.search); tel.kartica(); } else if (dn.T && dn.T.vrni) testBack(); app.tel = () => (dn.T ? tel : null);
   if (location.hash === '#test') app.frozen = true, window.SP = { app, get eng() { return eng; }, ui, step, view }; requestAnimationFrame(loop);

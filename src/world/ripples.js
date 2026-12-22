@@ -8,7 +8,7 @@ export const AREA = [-440, -50, 580, 240];   // x, z, width, depth in units
 const MAXS = 96;
 
 export function createRipples(renderer, T, quality) {
-  const gl = renderer.getContext(), ok = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')), W = quality === 'high' ? 1160 : quality === 'medium' ? 870 : 580, H = Math.round(W * AREA[3] / AREA[2]), dx = AREA[2] / W;
+  const gl = renderer.getContext(), ok = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')), W = quality === 'ultra' ? 1450 : quality === 'high' ? 1160 : quality === 'medium' ? 870 : 580, H = Math.round(W * AREA[3] / AREA[2]), dx = AREA[2] / W;
   const mk = () => new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false }); let a = mk(), b = mk();
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   const U = { t: { value: null }, D: { value: T.depth }, F: { value: T.depthFar }, px: { value: new THREE.Vector2(1 / W, 1 / H) }, k: { value: (2.7 / 60 / dx) ** 2 } };

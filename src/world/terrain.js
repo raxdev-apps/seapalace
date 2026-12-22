@@ -68,5 +68,5 @@ export function buildTerrain(T, st) {
   const qg = new THREE.BufferGeometry(); qg.setAttribute('position', new THREE.BufferAttribute(qp, 3)); qg.setAttribute('normal', new THREE.BufferAttribute(qn, 3)); const quay = new THREE.Mesh(qg, groundMat(T, true)); quay.receiveShadow = true; quay.matrixAutoUpdate = false;
   return [m, quay];
 }
-export const QUAY_Y = 0.46;
+export const QUAY_Y = 0.46, SC = 0.64, PARK = 1.75, prosto = () => true;   // SC: detail scale, a storey is about 3.5 m; PARK: parked cars, distance from the middle of the street
 export const groundAt = (x, z) => Math.max(QUAY_Y, height(x, z));
