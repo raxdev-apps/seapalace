@@ -8,7 +8,7 @@ import { CAST, L, HEARD, SCENES as SCENES3 } from './story.js';
 import { dnevnik } from './dnevnik.js';
 import { telefon } from './telefon.js';
 import { trgovina } from './rx.js';
-import { imam } from './lastnina.js';
+import { imam, seja, uskladi } from './lastnina.js';
 import { ambience, musicState, setMusic, setSong, setSound, sfx, unlock } from './audio.js';
 
 const LANG = 'en';
@@ -18,7 +18,7 @@ const load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch 
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: play on without saving */ } };
 
 const app = {
-  version: '1.7.0', ultra: () => (moc === null ? (moc = zmoreUltra()) : moc), lang: LANG, music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
+  version: '1.11.0', ultra: () => (moc === null ? (moc = zmoreUltra()) : moc), lang: LANG, music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
   opts: Object.assign({ sound: true, music: true, song: 'theme', hold: true, q: guessQuality() }, load(OPT) || {}),
   bench: null, startBench, sim: null, look: () => eng.lookOut(), unlock, setSpeed, setOpt, newGame, play, pickNew: true, choose: (...a) => choose(...a), startShift: (k, b) => startShift(k, b), sceneDone, look3: (k) => lookAt(k), endShift: (e) => endShift(e), island: (w) => island(w), canWork3: () => canWork3(), canScene3: (sc) => canScene3(sc), scene3: () => scene3(), leave: () => { ui.who(null); eng.home(); }, shift: null, ask: 0, onPanel, onModal
 };
@@ -61,7 +61,7 @@ function scene3() { if (app.sim.wild) return; const p = ui.sceneAway(); if (p) i
 function island(work, scena) {
   const g = app.sim, s = g.s, m = s.me; if (app.mode !== 'play' || app.shift || app.bench || (work && !canWork3())) return; if (g.wild) { sfx.no(); ui.toast(L('Not in this wind. The island waits for a calm day.', 'Ne v tem vetru. Otok počaka na miren dan.', 'Ne po ovon vitru. Otok čeka bonacu.'), 'bad'); return; }
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7), jb = /^(fisher|dock|waiter)$/.test(m.job) ? m.job : 'bikes'; s.most = { id, day: s.day, work: work ? 1 : 0, ...(scena ? { scena: scena.id } : {}) }; app.ask = 0; save();
-  store(OUT, { v: 1, id, at: Date.now(), work: work ? 1 : 0, scena: scena || null, job: jb, nal: s.today.errand ? [s.today.errand] : [], ribe: Object.fromEntries(FISH_IDS.map((k) => [k, FISH[k].w[g.month]])), lang: document.documentElement.lang, g: m.g, name: m.name, cash: Math.round(s.cash), day: s.day, month: g.month, hour: g.hour, energy: m.energy, q: app.opts.q, sound: app.opts.sound, shift: { level: g.skill(jb), energy: m.energy, heat: g.heat(), busy: 0.7 + Math.min(1.2, g.tipsOf(jb) / Math.max(1, JOBS[jb].tip)) * 0.4, tip: g.tipsOf(jb) * 0.085 } }); try { localStorage.removeItem(BACK); } catch (e) { /* private mode */ }
+  store(OUT, { v: 1, id, at: Date.now(), work: work ? 1 : 0, scena: scena || null, job: jb, nal: s.today.errand ? [s.today.errand] : [], ribe: Object.fromEntries(FISH_IDS.map((k) => [k, FISH[k].w[g.month]])), lang: document.documentElement.lang, g: m.g, name: m.name, cash: Math.round(s.cash), day: s.day, month: g.month, hour: g.hour, wx: g.weather, energy: m.energy, q: app.opts.q, sound: app.opts.sound, shift: { level: g.skill(jb), energy: m.energy, heat: g.heat(), busy: 0.7 + Math.min(1.2, g.tipsOf(jb) / Math.max(1, JOBS[jb].tip)) * 0.4, tip: g.tipsOf(jb) * 0.085 } }); try { localStorage.removeItem(BACK); } catch (e) { /* private mode */ }
   document.getElementById('title').hidden = true;
   if (window.SP_BAY) { openFrame(''); return; }   // private test page: the island opens over the bay
   location.href = 'voznja/';
@@ -180,3 +180,6 @@ async function boot() {
   if (location.hash === '#test') app.frozen = true, window.SP = { app, get eng() { return eng; }, ui, step, view }; requestAnimationFrame(loop);
 }
 boot();
+
+/* diamantki z otoka: kar čaka (brez prijave, brez povezave ali nad dnevno mejo), se prišteje tukaj, ko je račun osvežen */
+{ let n = 0; const poskusi = async () => { if (!seja()) { if (n++ < 20) setTimeout(poskusi, 6000); return; } const r = await uskladi(); if (r.kaj === 'mreza' && n++ < 5) setTimeout(poskusi, 8000); else if (r.kaj === 'ok' && r.novi.length) ui.toast(`+${r.novi.length} 💎 ${L('from the island, saved to your RX account.', 'z otoka, shranjeno v tvoj RX račun.', 's otoka, spremljeno u tvoj RX račun.')}`, 'good'); }; setTimeout(poskusi, 5000); }
