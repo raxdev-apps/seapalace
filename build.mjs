@@ -25,8 +25,9 @@ wr('index.html', page(`<link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" href="fonts/marcellus-400.woff2" as="font" type="font/woff2" crossorigin>
 <!-- RAXDEV Cloud: one Google sign-in and cloud save for all apps. Must run before the game. -->
 <script src="/assets/rx-cloud/rx-cloud.js"></script>
-<script>if (window.RXCloud) RXCloud.init({ app: 'seapalace', compact: true, size: 40, lang: 'en', slot: '[data-rx-slot]', theme: 'dark', every: 60, keys: ['seapalace.save.v1'],
-  describe: function (s) { try { var d = JSON.parse(s['seapalace.save.v1']); return 'Year ' + (Math.floor(d.day / 120) + 1) + ', day ' + (d.day % 120 + 1) + ', €' + Math.round(d.cash).toLocaleString('en-GB'); } catch (e) { return ''; } } });</script>`,
+<script src="/assets/rx-cloud/rx-shop.js?v=1.1"></script>
+<script>if (window.RXCloud) RXCloud.init({ app: 'seapalace', compact: true, size: 40, lang: 'en', slot: '[data-rx-slot]', theme: 'dark', every: 60, keys: ['seapalace.save.v1', 'seapalace.save.v1.2', 'seapalace.rx'],
+  describe: function (s) { try { var d = JSON.parse(s['seapalace.save.v1'] || s['seapalace.save.v1.2']); return 'Year ' + (Math.floor(d.day / 120) + 1) + ', day ' + (d.day % 120 + 1) + ', €' + Math.round(d.cash).toLocaleString('en-GB'); } catch (e) { return ''; } } });</script>`,
 FONTS.map((f, i) => face(f, 'fonts/' + names[i])).join('') + css, `<script>(function () { var l = null; try { l = localStorage.getItem('seapalace.lang'); } catch (e) {} if (!/^(hr|sl|en)$/.test(l)) l = 'sl'; document.documentElement.lang = l; document.getElementById('t-line').textContent = { hr: '${hr["index.html"][0][1].replace("</p>", "")}', sl: '${sl["index.html"][0][1].replace("</p>", "")}', en: '${sl["index.html"][0][0].replace("</p>", "")}' }[l]; var s = document.createElement('script'); s.src = { hr: 'game.hr.js', sl: 'game.sl.js', en: 'game.js' }[l] + '?v=${v}'; document.body.appendChild(s); })();</script>
 <script>if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });</script>`));
 wr('sw.js', rd('src/sw.js', 'utf8').replace(/@v/g, v));

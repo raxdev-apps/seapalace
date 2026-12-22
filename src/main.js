@@ -5,15 +5,18 @@ import { createUI } from './ui.js';
 import { CAST, L, HEARD } from './story.js';
 import { dnevnik } from './dnevnik.js';
 import { telefon } from './telefon.js';
+import { trgovina } from './rx.js';
+import { imam } from './lastnina.js';
 import { ambience, musicState, setMusic, setSong, setSound, sfx, unlock } from './audio.js';
 
 const LANG = 'en';
-const KEY = 'seapalace.save.v1', OPT = 'seapalace.settings', OUT = 'seapalace.most', BACK = 'seapalace.nazaj';   // OUT and BACK: hand-over to the 3D island and home again
+const SLOT = (() => { try { return localStorage.getItem('seapalace.mesto') === '2' && (imam('mesto') || localStorage.getItem('seapalace.save.v1.2')) ? 2 : 1; } catch (e) { return 1; } })();   // the second bay
+const KEY = SLOT === 2 ? 'seapalace.save.v1.2' : 'seapalace.save.v1', OPT = 'seapalace.settings', OUT = 'seapalace.most', BACK = 'seapalace.nazaj';   // OUT and BACK: hand-over to the 3D island and home again
 const load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: play on without saving */ } };
 
 const app = {
-  version: '1.2.1', lang: LANG, music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
+  version: '1.3.0', lang: LANG, music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
   opts: Object.assign({ sound: true, music: true, song: 'theme', hold: true, q: guessQuality() }, load(OPT) || {}),
   bench: null, startBench, sim: null, look: () => eng.lookOut(), unlock, setSpeed, setOpt, newGame, play, pickNew: true, choose: (...a) => choose(...a), startShift: (k, b) => startShift(k, b), sceneDone, look3: (k) => lookAt(k), endShift: (e) => endShift(e), island: (w) => island(w), canWork3: () => canWork3(), leave: () => { ui.who(null); eng.home(); }, shift: null, ask: 0, onPanel, onModal
 };
@@ -42,7 +45,7 @@ function startShift(kind, bias) {
   const g = app.sim, duty = kind === 'storm', sea = kind === 'sea', sos = kind === 'rescue', j = duty ? 'storm' : sos ? 'rescue' : sea ? 'fisher' : g.s.me.job; if ((duty ? !g.wild : sos ? !g.s.sos : sea ? false : !g.working) || app.shift || !eng.life.PLACES[sos ? 'fisher' : j] || !eng.life.PLACES[sos ? 'fisher' : j].spots.length) return; app.ask = 0; ui.hide(); ui.who(null); if (!app.speed) setSpeed(1);
   g.live = true; const J = duty ? { to: Math.min(21, g.hour + 5), tip: 0 } : sos ? { to: Math.min(20, g.hour + 2), tip: 0 } : sea ? { to: Math.min(28, g.hour + 3.5), tip: 0 } : JOBS[j]; let b = 0; while (b < TICKS && hourOf(b / TICKS) < J.to) b++; const sh = app.shift = new Shift(j, eng.life.PLACES[sos ? 'fisher' : j], sos ? { len: 27, level: 3, energy: g.s.me.energy, heat: 1, busy: 1, tip: 0 } : duty ? { len: g.weather === 'storm' ? 46 : 32, level: 2, energy: g.s.me.energy, heat: 1, busy: g.weather === 'storm' ? 1.15 : 0.85, tip: 0 } : { level: g.skill(j), energy: g.s.me.energy, heat: g.heat(), busy: j === 'fisher' ? 1 : J.tip ? 0.7 + Math.min(1.2, g.tipsOf(j) / J.tip) * 0.4 : 0.9, tip: j === 'fisher' ? 0 : g.tipsOf(j) * 0.085 }); sh.sea = sea; sh.bias = bias; sh.a = g.s.tick; sh.b = Math.max(b, sh.a + 1); sh.day = g.s.day; document.body.classList.add('onshift'); eng.workView(sos ? 'fisher' : j); ui.shiftStart(sh); sfx.build();
 }
-function endShift(early) { const sh = app.shift, g = app.sim; if (!sh) return; const r = sh.result(); if (early) r.quality *= Math.min(1, sh.t / sh.o.len); app.shift = null; g.live = false; document.body.classList.remove('onshift'); if (sh.job === 'storm') { const d = g.finishDuty(r); eng.home(); ui.dutyDone(r, d); save(); return; } if (sh.job === 'rescue') { const d = g.finishRescue(r); eng.home(); ui.rescueDone(r, d); save(); return; } if (sh.sea) { const d = g.finishSea(r, sh.bias); eng.home(); ui.seaDone(r, d); save(); return; } const pay = g.finishWork(r); eng.home(); ui.shiftDone(sh, r, pay); save(); }
+function endShift(early) { const sh = app.shift, g = app.sim; if (!sh) return; const r = sh.result(); if (early) r.quality *= Math.min(1, sh.t / sh.o.len); app.shift = null; g.live = false; document.body.classList.remove('onshift'); if (!early) mrx(sh.sea ? 40 : sh.job === 'storm' || sh.job === 'rescue' ? 60 : 40 * (0.4 + 0.6 * Math.max(0, Math.min(1, r.quality)))); if (sh.job === 'storm') { const d = g.finishDuty(r); eng.home(); ui.dutyDone(r, d); save(); return; } if (sh.job === 'rescue') { const d = g.finishRescue(r); eng.home(); ui.rescueDone(r, d); save(); return; } if (sh.sea) { const d = g.finishSea(r, sh.bias); eng.home(); ui.seaDone(r, d); save(); return; } const pay = g.finishWork(r); eng.home(); ui.shiftDone(sh, r, pay); save(); }
 function shiftStep(dt) {
   const sh = app.shift, g = app.sim; sh.update(dt); const want = Math.min(sh.b, sh.a + (sh.b - sh.a) * sh.t / sh.o.len); while (g.s.tick < want && g.s.day === sh.day && g.s.tick < TICKS - 1) g.tickOnce();
   for (const e of sh.events.splice(0)) { if (e.k === 'paid') { sfx.coin(); ui.spotPop(e.i, e.v ? '+' + eur2(e.v) : sh.job === 'fisher' ? L('Got it!', 'Je!', 'Evo je!') : sh.job === 'storm' || sh.job === 'rescue' || sh.job === 'dock' ? L('Tied', 'Privezano') : 'Done'); } else if (e.k === 'tap') sfx.tap(); else if (e.k === 'lost' || e.k === 'mistake') { sfx.no(); ui.spotPop(e.i, e.k === 'mistake' ? 'Dropped it' : sh.job === 'cook' ? L('Burnt', 'Zažgano') : sh.job === 'fisher' ? L('Got away', 'Ušla je') : sh.job === 'storm' ? L('Torn loose', 'Odtrgano') : L('Left', 'Odšli'), 'bad'); } else if (e.k === 'early') ui.spotPop(e.i, 'Not yet', 'bad'); }
@@ -66,6 +69,7 @@ function islandBack() {
   const g = app.sim, s = g.s, b = load(BACK), w = s.most; try { localStorage.removeItem(BACK); localStorage.removeItem(OUT); } catch (e) { /* private mode */ } if (!w) return; delete s.most; if (!b || b.id !== w.id || s.day !== w.day) { save(); return; }
   if (b.km >= 0.3) { g.cheer(6, 'island'); ui.toast(`${L('The island did you good', 'Otok ti je dobro del', 'Otok ti je legâ')}: ${b.km.toFixed(1).replace('.', LANG === 'en' ? '.' : ',')} km`, 'good'); }
   const r = b.res; if (w.work && r && g.s.me.job === 'bikes' && g.working) { const n = (v, hi) => Math.max(0, Math.min(hi, +v || 0)), res = { served: Math.round(n(r.served, 60)), lost: Math.round(n(r.lost, 60)), tips: Math.round(n(r.tips, 160)), quality: n(r.quality, 1), energy: n(r.energy, 100) }; g.live = true; while (g.hour < JOBS.bikes.to && s.tick < TICKS - 1 && s.day === w.day) g.tickOnce(); g.live = false; const pay = g.finishWork(res); ui.shiftDone({ job: 'bikes' }, res, pay); }
+  if (w.work && r) mrx(45); if (b.ribe && b.ribe.n > 0) { mrx(50); rx.steje('ribe', Math.min(25, b.ribe.n | 0)); } if (b.nal && b.nal.k) { mrx(60 + 60 * Math.max(0, Math.min(1, +b.nal.q || 0))); if (b.nal.k === 'kolo') rx.steje('kolo'); }
   const f = b.ribe; if (f && f.ulov) { const n = Math.max(0, Math.min(25, +f.n || 0)), q = Math.max(0, Math.min(1, +f.q || 0)), list = FISH_IDS.flatMap((k) => Array(Math.max(0, Math.min(25, f.ulov[k] | 0))).fill(k));
     if (f.izm && w.work && g.s.me.job === 'fisher' && g.working) { const res = { served: Math.round(n * 2.2), lost: Math.max(0, Math.min(30, f.usle | 0)), tips: 0, quality: q, energy: Math.max(8, Math.min(40, +f.e || 20)) }; g.live = true; while (g.hour < JOBS.fisher.to && s.tick < TICKS - 1 && s.day === w.day) g.tickOnce(); g.live = false; const pay = g.finishWork(res, list); ui.shiftDone({ job: 'fisher' }, res, pay); }
     else if (!f.izm) { const got = g.seaTrip(n, q, list); if (got) ui.toast(`${L('In your crates', 'V tvojih kašetah', 'U tvojin kašetama')}: ${Object.entries(got).map(([k, v]) => `${FISH[k].name.toLowerCase()} ${v}`).join(', ')}`, 'good'); } }
@@ -73,6 +77,7 @@ function islandBack() {
   save(); ui.hud();
 }
 const eur2 = (v) => '€' + (v % 1 ? v.toFixed(2) : v);
+let rx = null; const mrx = (n) => { const d = rx && rx.zasluzi(n); if (d) ui.toast(`+${d} mRX`, 'good'); };
 const RIGHT_NOW = (g) => { const m = g.s.me, J = JOBS[m.job]; return J && g.working && g.hour >= J.from - 0.4 && g.hour < J.to - 1.5; };
 /* snatches of talk from people near the camera */
 function hear() {
@@ -86,7 +91,7 @@ function storyStep() {
   app.ask = 0; ui.who(null); if (sc.id === 'arrive' || sc.id === 'home') eng.arriveView(); else lookAt(sc.who, sc.palace); if (sc.id === 'great' || sc.id === 'lamp') sfx.warn(); else sfx.goal(); ui.scene(sc);
 }
 function sceneDone(sc, fx) {
-  const g = app.sim; g.seen(sc.id); g.fx(fx || {}); if (sc.id === 'light') sfx.horn(); save(); if (fx && fx.do === 'storm') { startShift('storm'); return; } if (fx && fx.do === 'sea') { startShift('sea', sc.id === 'night' ? 'srdela' : 'hobotnica'); return; } eng.home(); ui.hud(); if (fx && fx.end) ui.ending();
+  const g = app.sim; g.seen(sc.id); g.fx(fx || {}); mrx(50); rx.preveri(); if (sc.id === 'light') sfx.horn(); save(); if (fx && fx.do === 'storm') { startShift('storm'); return; } if (fx && fx.do === 'sea') { startShift('sea', sc.id === 'night' ? 'srdela' : 'hobotnica'); return; } eng.home(); ui.hud(); if (fx && fx.end) ui.ending();
 }
 /* phone test, only for whoever opens the address with #telefon: a log of speed, slips and results, and a report to copy */
 const dn = dnevnik('zaliv', app.version); let tel = null;
@@ -158,13 +163,13 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });   
 async function boot() {
   const paint = () => new Promise((r) => { const t = setTimeout(r, 60); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); r(); }, 0)); });
   document.getElementById('title').classList.add('boot'); document.documentElement.classList.toggle('hq', app.opts.q === 'high' && !matchMedia('(pointer:coarse)').matches);
-  setSound(app.opts.sound); setMusic(app.opts.music); setSong(app.opts.song); const s = load(KEY); app.opts.ask = app.opts.ask !== false; app.sim = new Sim(s && s.v === 1 ? s : null); ui = createUI(app); wire(); ui.bar(0.3); await paint();
+  setSound(app.opts.sound); setMusic(app.opts.music); setSong(app.opts.song); const s = load(KEY); app.opts.ask = app.opts.ask !== false; app.sim = new Sim(s && s.v === 1 ? s : null); ui = createUI(app); rx = trgovina({ modal: ui.modal, zapri: ui.closeModal, toast: ui.toast, sim: () => app.sim && app.sim.s, reza: () => SLOT, naReza: () => { save(); try { localStorage.setItem('seapalace.mesto', SLOT === 2 ? '1' : '2'); } catch (e) { /* private mode */ } app.mode = 'title'; location.reload(); } }); app.shop = () => rx.odpri(); wire(); ui.bar(0.3); await paint();
   try { eng = await createEngine(document.getElementById('world'), app.opts.q, 'map/', (v) => ui.bar(0.3 + v * 0.45)); } catch (e) { console.error(e); document.getElementById('t-line').textContent = (/map|fetch|webp|png/i.test(e.message) ? 'The map could not be loaded. Check the connection and reload.' : 'This device cannot show 3D graphics. Try another browser, or turn on hardware acceleration.'); document.getElementById('t-act').innerHTML = ''; return; }
   eng.onPick = (id) => { if (app.mode !== 'play' || app.shift) return; if (id === 'sea') { sfx.plop(); if (!ui.open && !eng.following) return; id = null; } if (id) { sfx.tap(); ui.show(id); } else { ui.hide(); if (eng.following) { ui.who(null); eng.home(); } } }; eng.onBolt = sfx.thunder; eng.fauna.onSight = () => { if (app.mode !== 'play' || app.shift || app.bench) return; sfx.dolphin(); const w = app.sim.cheer(4, 'dolphins'); ui.toast('Dolphins in the bay!' + (w ? ' Spirits +4' : ''), 'good'); }; eng.onGone = () => { if (app.mode !== 'play' || app.shift) return; if (ui.open) eng.focus(ui.open, true); else { ui.who(null); eng.home(); } }; eng.onPerson = (k) => { if (app.mode === 'pick') { if (k === 'mef' || k === 'mem') ui.pickSet(k[2]); return; } if (app.mode !== 'play' || app.shift) return; if (k[0] === 'c' && +k[1] >= 0) { sfx.meow(); eng.fauna.pet(+k[1]); if (app.sim.cheer(2, 'cat')) ui.toast('Spirits +2', 'good'); ui.hide(); ui.who(k); eng.followPerson(k); return; } sfx.tap(); ui.hide(); if (k === 'me') return ui.show('me'); ui.who(k); eng.followPerson(k); };
   const cv = eng.renderer.domElement; cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); dn.dogodek('zaliv: grafika se je izgubila'); save(); }); cv.addEventListener('webglcontextrestored', () => location.reload());
   ui.bar(0.8); await paint(); step(0.016, true); eng.render(); ui.bar(1); await paint();
   ui.title(s && s.v === 1 ? `${(s.day % 10) + 1} ${MONTHS[Math.floor(s.day / 10) % 12]}, year ${Math.floor(s.day / 120) + 1}` : ''); prev = performance.now(); if (app.sim.s.most && s && s.v === 1 && app.sim.s.me.g) { const b = load(BACK); if (b && b.id === app.sim.s.most.id) { play(false); islandBack(); } }
-  tel = telefon(dn, { zazeni: testRun, zapri: () => ui.closeModal(), modal: ui.modal }); dn.pripravljen(); if (location.hash === '#telefon') { if (!dn.T) dn.zacni(); history.replaceState(null, '', location.pathname + location.search); tel.kartica(); } else if (dn.T && dn.T.vrni) testBack(); app.tel = () => (dn.T ? tel : null);
+  rx.preveri(); tel = telefon(dn, { zazeni: testRun, zapri: () => ui.closeModal(), modal: ui.modal }); dn.pripravljen(); if (location.hash === '#telefon') { if (!dn.T) dn.zacni(); history.replaceState(null, '', location.pathname + location.search); tel.kartica(); } else if (dn.T && dn.T.vrni) testBack(); app.tel = () => (dn.T ? tel : null);
   if (location.hash === '#test') app.frozen = true, window.SP = { app, get eng() { return eng; }, ui, step, view }; requestAnimationFrame(loop);
 }
 boot();
