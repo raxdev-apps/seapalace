@@ -16,7 +16,7 @@ const load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch 
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: play on without saving */ } };
 
 const app = {
-  version: '1.3.0', lang: LANG, music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
+  version: '1.3.1', lang: LANG, music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
   opts: Object.assign({ sound: true, music: true, song: 'theme', hold: true, q: guessQuality() }, load(OPT) || {}),
   bench: null, startBench, sim: null, look: () => eng.lookOut(), unlock, setSpeed, setOpt, newGame, play, pickNew: true, choose: (...a) => choose(...a), startShift: (k, b) => startShift(k, b), sceneDone, look3: (k) => lookAt(k), endShift: (e) => endShift(e), island: (w) => island(w), canWork3: () => canWork3(), leave: () => { ui.who(null); eng.home(); }, shift: null, ask: 0, onPanel, onModal
 };
