@@ -6,14 +6,14 @@ import { CAST, L, HEARD } from './story.js';
 import { ambience, musicState, setMusic, setSong, setSound, sfx, unlock } from './audio.js';
 
 const LANG = 'en';
-const KEY = 'seapalace.save.v1', OPT = 'seapalace.settings';
+const KEY = 'seapalace.save.v1', OPT = 'seapalace.settings', OUT = 'seapalace.most', BACK = 'seapalace.nazaj';   // OUT and BACK: hand-over to the 3D island and home again
 const load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: play on without saving */ } };
 
 const app = {
-  version: '1.0.0', lang: LANG, music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
+  version: '1.1.0', lang: LANG, music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
   opts: Object.assign({ sound: true, music: true, song: 'theme', hold: true, q: guessQuality() }, load(OPT) || {}),
-  bench: null, startBench, sim: null, look: () => eng.lookOut(), unlock, setSpeed, setOpt, newGame, play, pickNew: true, choose: (...a) => choose(...a), startShift: (k, b) => startShift(k, b), sceneDone, look3: (k) => lookAt(k), endShift: (e) => endShift(e), leave: () => { ui.who(null); eng.home(); }, shift: null, ask: 0, onPanel, onModal
+  bench: null, startBench, sim: null, look: () => eng.lookOut(), unlock, setSpeed, setOpt, newGame, play, pickNew: true, choose: (...a) => choose(...a), startShift: (k, b) => startShift(k, b), sceneDone, look3: (k) => lookAt(k), endShift: (e) => endShift(e), island: (w) => island(w), canWork3: () => canWork3(), leave: () => { ui.who(null); eng.home(); }, shift: null, ask: 0, onPanel, onModal
 };
 let eng, ui, acc = 0, prev = 0, slow = 0, popT = 0, saveT = 0, storyT = 0, hearT = 3;
 
@@ -45,6 +45,21 @@ function shiftStep(dt) {
   const sh = app.shift, g = app.sim; sh.update(dt); const want = Math.min(sh.b, sh.a + (sh.b - sh.a) * sh.t / sh.o.len); while (g.s.tick < want && g.s.day === sh.day && g.s.tick < TICKS - 1) g.tickOnce();
   for (const e of sh.events.splice(0)) { if (e.k === 'paid') { sfx.coin(); ui.spotPop(e.i, e.v ? '+' + eur2(e.v) : sh.job === 'fisher' ? L('Got it!', 'Je!', 'Evo je!') : sh.job === 'storm' || sh.job === 'rescue' || sh.job === 'dock' ? L('Tied', 'Privezano') : 'Done'); } else if (e.k === 'tap') sfx.tap(); else if (e.k === 'lost' || e.k === 'mistake') { sfx.no(); ui.spotPop(e.i, e.k === 'mistake' ? 'Dropped it' : sh.job === 'cook' ? L('Burnt', 'Zažgano') : sh.job === 'fisher' ? L('Got away', 'Ušla je') : sh.job === 'storm' ? L('Torn loose', 'Odtrgano') : L('Left', 'Odšli'), 'bad'); } else if (e.k === 'early') ui.spotPop(e.i, 'Not yet', 'bad'); }
   if (sh.over) endShift();
+}
+/* ---- the 3D island: a page of its own (voznja/), so a phone never holds two worlds. The day waits here until you are back. ---- */
+function canWork3() { const g = app.sim, J = JOBS.bikes; return g.s.me.job === 'bikes' && g.working && g.hour >= J.from - 0.4 && g.hour < J.to - 1.5; }
+function island(work) {
+  const g = app.sim, s = g.s, m = s.me; if (app.mode !== 'play' || app.shift || app.bench || (work && !canWork3())) return; if (g.wild) { sfx.no(); ui.toast(L('Not in this wind. The island waits for a calm day.', 'Ne v tem vetru. Otok počaka na miren dan.', 'Ne po ovon vitru. Otok čeka bonacu.'), 'bad'); return; }
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7), J = JOBS.bikes; s.most = { id, day: s.day, work: work ? 1 : 0 }; app.ask = 0; save();
+  store(OUT, { v: 1, id, at: Date.now(), work: work ? 1 : 0, lang: document.documentElement.lang, g: m.g, name: m.name, cash: Math.round(s.cash), day: s.day, month: g.month, hour: g.hour, energy: m.energy, q: app.opts.q, sound: app.opts.sound, shift: { level: g.skill('bikes'), energy: m.energy, heat: g.heat(), busy: 0.7 + Math.min(1.2, g.tipsOf('bikes') / J.tip) * 0.4, tip: g.tipsOf('bikes') * 0.085 } }); try { localStorage.removeItem(BACK); } catch (e) { /* private mode */ }
+  document.getElementById('title').hidden = true; location.href = 'voznja/';
+}
+/* what happened on the island counts once: the save remembers the trip it is waiting for */
+function islandBack() {
+  const g = app.sim, s = g.s, b = load(BACK), w = s.most; try { localStorage.removeItem(BACK); localStorage.removeItem(OUT); } catch (e) { /* private mode */ } if (!w) return; delete s.most; if (!b || b.id !== w.id || s.day !== w.day) { save(); return; }
+  if (b.km >= 0.3) { g.cheer(6, 'island'); ui.toast(`${L('The island did you good', 'Otok ti je dobro del', 'Otok ti je legâ')}: ${b.km.toFixed(1).replace('.', LANG === 'en' ? '.' : ',')} km`, 'good'); }
+  const r = b.res; if (w.work && r && g.s.me.job === 'bikes' && g.working) { const n = (v, hi) => Math.max(0, Math.min(hi, +v || 0)), res = { served: Math.round(n(r.served, 60)), lost: Math.round(n(r.lost, 60)), tips: Math.round(n(r.tips, 160)), quality: n(r.quality, 1), energy: n(r.energy, 100) }; g.live = true; while (g.hour < JOBS.bikes.to && s.tick < TICKS - 1 && s.day === w.day) g.tickOnce(); g.live = false; const pay = g.finishWork(res); ui.shiftDone({ job: 'bikes' }, res, pay); }
+  save(); ui.hud();
 }
 const eur2 = (v) => '€' + (v % 1 ? v.toFixed(2) : v);
 const RIGHT_NOW = (g) => { const m = g.s.me, J = JOBS[m.job]; return J && g.working && g.hour >= J.from - 0.4 && g.hour < J.to - 1.5; };
@@ -78,7 +93,7 @@ function onModal(v) { app.modal = v; }
 function newGame() { pick(true); return; app.sim = new Sim(); wire(); if (app.mode === 'title') play(true); else { save(); setSpeed(1); ui.hud(); ui.pinState(); eng.home(); } }
 function play(fresh) {
   if (fresh || !app.sim.s.me.g) return pick(!!fresh);
-  app.mode = 'play'; view.snap = true; ui.enter(); ui.hud(); ui.pinState(); setSpeed(1); eng.home(); save(); if (app.sim.s.over) ui.over();
+  app.mode = 'play'; view.snap = true; ui.enter(); ui.hud(); ui.pinState(); setSpeed(1); eng.home(); if (app.sim.s.most && !load(BACK)) delete app.sim.s.most; save(); if (app.sim.s.over) ui.over();
 }
 
 /* what the 3D view needs to know, rebuilt in place every frame (no garbage) */
@@ -119,6 +134,7 @@ function loop(now) { requestAnimationFrame(loop); if (app.frozen) return; const 
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); prev = performance.now(); });
 addEventListener('pagehide', save);
+addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });   // back from the island: never show a stale bay
 
 async function boot() {
   const paint = () => new Promise((r) => { const t = setTimeout(r, 60); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); r(); }, 0)); });
@@ -128,7 +144,7 @@ async function boot() {
   eng.onPick = (id) => { if (app.mode !== 'play' || app.shift) return; if (id === 'sea') { sfx.plop(); if (!ui.open && !eng.following) return; id = null; } if (id) { sfx.tap(); ui.show(id); } else { ui.hide(); if (eng.following) { ui.who(null); eng.home(); } } }; eng.onBolt = sfx.thunder; eng.fauna.onSight = () => { if (app.mode !== 'play' || app.shift || app.bench) return; sfx.dolphin(); const w = app.sim.cheer(4, 'dolphins'); ui.toast('Dolphins in the bay!' + (w ? ' Spirits +4' : ''), 'good'); }; eng.onGone = () => { if (app.mode !== 'play' || app.shift) return; if (ui.open) eng.focus(ui.open, true); else { ui.who(null); eng.home(); } }; eng.onPerson = (k) => { if (app.mode === 'pick') { if (k === 'mef' || k === 'mem') ui.pickSet(k[2]); return; } if (app.mode !== 'play' || app.shift) return; if (k[0] === 'c' && +k[1] >= 0) { sfx.meow(); eng.fauna.pet(+k[1]); if (app.sim.cheer(2, 'cat')) ui.toast('Spirits +2', 'good'); ui.hide(); ui.who(k); eng.followPerson(k); return; } sfx.tap(); ui.hide(); if (k === 'me') return ui.show('me'); ui.who(k); eng.followPerson(k); };
   const cv = eng.renderer.domElement; cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); save(); }); cv.addEventListener('webglcontextrestored', () => location.reload());
   ui.bar(0.8); await paint(); step(0.016, true); eng.render(); ui.bar(1); await paint();
-  ui.title(s && s.v === 1 ? `${(s.day % 10) + 1} ${MONTHS[Math.floor(s.day / 10) % 12]}, year ${Math.floor(s.day / 120) + 1}` : ''); prev = performance.now();
+  ui.title(s && s.v === 1 ? `${(s.day % 10) + 1} ${MONTHS[Math.floor(s.day / 10) % 12]}, year ${Math.floor(s.day / 120) + 1}` : ''); prev = performance.now(); if (app.sim.s.most && s && s.v === 1 && app.sim.s.me.g) { const b = load(BACK); if (b && b.id === app.sim.s.most.id) { play(false); islandBack(); } }
   if (location.hash === '#test') app.frozen = true, window.SP = { app, get eng() { return eng; }, ui, step, view }; requestAnimationFrame(loop);
 }
 boot();

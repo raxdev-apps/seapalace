@@ -23,6 +23,7 @@ Never edit `index.html`, `game.js` or `sw.js` by hand. Edit `src/` and build.
 | `src/main.js` | Game loop, saving, settings |
 | `src/world/` | 3D bay: terrain, water, sky, village, trees, people and boats, engine |
 | `src/audio.js` | Procedural sound |
+| `voznja/` | The island in 3D, a built page (do not edit). The game hands over with `seapalace.most` and gets the result back in `seapalace.nazaj` (localStorage), see `island()` and `islandBack()` in `src/main.js`. Its sources are in the hand-over package, folder `poskus/`. Map data © OpenStreetMap contributors, heights Terrain Tiles. |
 
 ## The map
 

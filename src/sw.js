@@ -5,6 +5,6 @@ self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => P
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url), scope = new URL(self.registration.scope).pathname;
   if (e.request.method !== 'GET' || u.origin !== location.origin || !u.pathname.startsWith(scope)) return; // shared RAXDEV files always from the network
-  if (e.request.mode === 'navigate') { e.respondWith(fetch(e.request).then((r) => { if (r.ok) { const c = r.clone(); caches.open(V).then((x) => x.put('./', c)); } return r; }).catch(() => caches.match('./'))); return; }
+  if (e.request.mode === 'navigate') { e.respondWith(fetch(e.request).then((r) => { if (r.ok && u.pathname === scope) { const c = r.clone(); caches.open(V).then((x) => x.put('./', c)); } return r; }).catch(() => (u.pathname === scope ? caches.match('./') : Response.error()))); return; }
   e.respondWith(caches.match(e.request).then((h) => h || fetch(e.request)));
 });
