@@ -1,0 +1,26 @@
+/* Kartica preizkusa na telefonu (naslov z #telefon). Samo slovensko, igralci je ne vidijo. */
+import { izracun } from './dnevnik.js';
+const KORAKI = [['zaliv', 'Hitrost v zalivu', '35 sekund, samo gledaš'], ['ribolov', 'Ribolov poleti', 'dobra minuta'], ['lignji', 'Lignji pozimi', 'dobra minuta'], ['kolo', 'Kolo v Pomino', 'tri minute, vozi s prstom'], ['gostje', 'Gostje iz Sobrice', 'tri minute, kolona in trajekt'], ['izmena', 'Izmena na Malem mostu', 'slaba minuta']];
+const VPR = [['slika', 'Kako gladko teče?', ['gladko', 'včasih zatika', 'zatika']], ['gumbi', 'Gumbi pod prstom', ['premajhni', 'dobri', 'preveliki']], ['krmilo', 'Krmiljenje', ['prelen odziv', 'dobro', 'preveč občutljivo']], ['ribolov', 'Ribolov poleti', ['prelahek', 'ravno prav', 'pretežek']], ['lignji', 'Ritem pri lignjih', ['prelahek', 'ravno prav', 'pretežek']], ['voznja', 'Dolžina voženj', ['prekratke', 'ravno prav', 'predolge']], ['izmena', 'Tempo izmene', ['prepočasen', 'ravno prav', 'prehiter']], ['zabava', 'Bi igral še enkrat?', ['ja', 'mogoče', 'ne']]];
+export function telefon(D, { zazeni, zapri, modal }) {
+  const $ = (i) => document.getElementById(i), ima = (k) => D.T && !!D.T.cilji[k], esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  function porocilo() {
+    const T = D.T, r = [`SeaPalace ${T.v}, preizkus na telefonu`, `Naprava: ${navigator.userAgent}`, `Zaslon: ${innerWidth} × ${innerHeight}, gostota ${devicePixelRatio}, jeder ${navigator.hardwareConcurrency || '?'}, spomin ${navigator.deviceMemory || '?'} GB, ${matchMedia('(display-mode:standalone)').matches ? 'kot aplikacija' : 'v brskalniku'}`, ...Object.entries(T.info).map(([k, v]) => `${k}: ${v}`), '', 'HITROST (povprečje / najslabši odstotek, čas, zatiki nad 0,1 s)', ...Object.entries(T.kraji).filter(([, q]) => q.n > 60).map(([k, q]) => { const i = izracun(q); return `${k}: ${i.fps} / ${i.low}, ${i.s} s, ${i.z}`; }), '', 'IZIDI', ...KORAKI.map(([k, n]) => `${n}: ${ima(k) ? T.cilji[k].join(' || ') : 'ni preizkušeno'}`), '', 'OCENE', ...VPR.map(([k, n, o]) => `${n} ${T.odg[k] === undefined ? '-' : o[T.odg[k]]}`), `Opomba: ${T.odg.opomba || '-'}`, '', `ZGREŠENI GUMBI: ${Object.entries(T.mimo).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, n]) => `${k} ×${n}`).join(', ') || 'jih ni'}`, 'DOGODKI', ...(T.dog.length ? T.dog.map((d) => d.t + (d.n > 1 ? ` ×${d.n}` : '')) : ['jih ni'])];
+    return r.join('\n');
+  }
+  function kartica() {
+    if (!D.T) return; const nar = KORAKI.filter(([k]) => ima(k)).length, nas = KORAKI.find(([k]) => !ima(k));
+    modal(`<h2>Preizkus na telefonu</h2><p>${nar} od ${KORAKI.length} opravljenih. Vrstni red je poljuben, tvoja igra se pri tem ne spremeni.</p><div class="sec">${KORAKI.map(([k, n, o]) => `<button class="btn ${nas && nas[0] === k ? '' : 'alt'}" data-tel="t:${k}">${ima(k) ? '✓ ' : ''}${n} <small>${ima(k) ? 'še enkrat' : o}</small></button>`).join('')}</div>
+    <div class="sec"><h3>Tvoja ocena</h3>${VPR.map(([k, n, o]) => `<p style="margin:12px 0 6px">${n}</p><div class="seg" data-vpr="${k}">${o.map((x, i) => `<button class="${D.T.odg[k] === i ? 'on' : ''}" data-tel="v:${k}:${i}">${x}</button>`).join('')}</div>`).join('')}<p style="margin:14px 0 6px"><label for="tel-op">Kaj te je zmotilo?</label></p><textarea id="tel-op" rows="3" maxlength="800" style="width:100%;border-radius:12px;padding:10px 12px;border:1px solid var(--line);background:var(--soft);color:inherit;font:500 16px/1.4 var(--ui)">${esc(D.T.odg.opomba || '')}</textarea></div>
+    <button class="btn" data-tel="kopiraj">Kopiraj poročilo</button><pre id="tel-r" hidden style="margin:0 0 12px;padding:11px 12px;border-radius:12px;background:var(--soft);font:500 13px/1.45 var(--ui);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text"></pre><button class="btn alt" data-tel="zapri">Zapri</button><button class="btn alt" data-tel="koncaj">Končaj preizkus in pobriši zapis</button>`);
+    const o = $('tel-op'); o.oninput = () => { D.T.odg.opomba = o.value; D.zapisi(); };
+  }
+  let brisi = 0; document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-tel]'); if (!b || !D.T) return; e.stopPropagation(); const [k, x, y] = b.dataset.tel.split(':');
+    if (k === 't') { D.T.vrni = 1; D.zapisi(); zazeni(x); }
+    else if (k === 'v') { D.T.odg[x] = +y; D.zapisi(); for (const g of b.parentNode.children) g.classList.toggle('on', g === b); }
+    else if (k === 'kopiraj') { const t = porocilo(), p = $('tel-r'); p.textContent = t; p.hidden = false; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { b.textContent = 'Kopirano, prilepi v pogovor'; }, () => { const s = getSelection(), r = document.createRange(); r.selectNodeContents(p); s.removeAllRanges(); s.addRange(r); b.textContent = 'Označeno je, izberi Kopiraj'; }); }
+    else if (k === 'zapri') zapri(); else if (k === 'koncaj') { if (!brisi) { brisi = 1; b.textContent = 'Tapni še enkrat za brisanje'; setTimeout(() => { brisi = 0; if (b.isConnected) b.textContent = 'Končaj preizkus in pobriši zapis'; }, 4000); return; } brisi = 0; D.koncaj(); zapri(); }
+  }, true);
+  return { kartica, porocilo };
+}

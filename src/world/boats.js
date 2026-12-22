@@ -163,7 +163,7 @@ export function createBoats(scene, mat, halo, water, sea, fx, few) {
   const R = rng(2207), kinds = {}, q4 = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ'), ps = V(0, 0, 0), sc = V(1, 1, 1), m4 = new THREE.Matrix4();
   const kind = (id, build, max, L, W) => { const b = new Bag(); build(b); const m = new THREE.InstancedMesh(b.geo(), mat, max); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); kinds[id] = { m, L, W, max, n: 0 }; };
   kind('sloopA', MODEL.sloop(false), 24, 6, 1.9); kind('sloopB', MODEL.sloop(true), 14, 6, 1.9); kind('sails', MODEL.sails, 10, 6, 1.9); kind('cat', MODEL.cat, 24, 6.8, 3.7); kind('my', MODEL.my, 24, 11, 2.9); kind('cruiser', MODEL.cruiser, 4, 5.6, 1.9); kind('rib', MODEL.rib, 12, 2.6, 1); kind('plank', MODEL.plank, 1, 4, 1);
-  kind('pasA', MODEL.pasara(0xf6f2e8, 0x2f6f8f), 12, 2.7, 1.1); kind('pasB', MODEL.pasara(0x3b7ea1, 0xf6f2e8), 12, 2.7, 1.1); kind('fisher', MODEL.fisher, 5, 5.2, 1.7); kind('yacht', MODEL.yacht, 14, 19, 4.3); kind('mega', MODEL.mega, 4, 25, 5); kind('ferry', MODEL.ferry, 1, 19, 5.2); kind('pax', MODEL.pax, 1, 17.5, 5.4);
+  kind('pasA', MODEL.pasara(0xf6f2e8, 0x2f6f8f), 12, 2.7, 1.1); kind('pasB', MODEL.pasara(0x3b7ea1, 0xf6f2e8), 12, 2.7, 1.1); kind('fisher', MODEL.fisher, 5, 5.2, 1.7); kind('yacht', MODEL.yacht, 14, 19, 4.3); kind('mega', MODEL.mega, 4, 25, 5); kind('pax', MODEL.pax, 1, 17.5, 5.4);
   let sx = 0, sz = 0, so = 1;
   /* place one hull on the waves: heave, pitch and roll come from the same waves the shader draws */
   function put(id, x, z, ry, s = 1, heel = 0, soft = 1) {
@@ -214,8 +214,8 @@ export function createBoats(scene, mat, halo, water, sea, fx, few) {
   const lands = []; { const co = MAP.coast; for (const at of [[-58, 0], [-34, 0], [14, 0], [34, 0], [-86, 0], [-46, 0], [-72, 0], [24, 0], [44, 0], [-104, 0]]) { let q = null, bd = 1e9; for (let i = 6; i < co.length - 5; i++) { const [nx, nz] = sea(i), x = co[i][0] + nx * 1.7, z = co[i][1] + nz * 1.7, d = Math.abs(co[i][0] - at[0]); if (d < bd && height(x, z) < -0.35 && height(x + nx * 3, z + nz * 3) < -0.8 && Math.hypot(x - 1, z + 26) > 11 && !berth.some((b) => Math.hypot(b.x - x, b.z - z) < b.l / 2 + 1.6) && !pas.some((b) => Math.hypot(b.x - x, b.z - z) < 2.4)) { bd = d; q = { x, z, nx, nz, cx: co[i][0] - nx * 0.8, cz: co[i][1] - nz * 0.8 }; } } if (q && bd < 22 && !lands.some((l) => Math.hypot(l.x - q.x, l.z - q.z) < 5)) lands.push(q); } }
   const tenders = []; out.filter(Boolean).forEach((b, i) => { if (!lands.length || tenders.length >= (few ? 4 : 10)) return; const l = lands[tenders.length]; if (!l) return; const a0 = [b.x + 4.5 * b.s, b.z - 5 * b.s], end = [[l.x + l.nx * 6, l.z + l.nz * 6], [l.x, l.z]]; const self = still.find((o) => o.b === b), best = plan([a0, [lerp(b.x, l.x, 0.35), lerp(b.z, l.z, 0.35)], [lerp(b.x, l.x, 0.7), lerp(b.z, l.z, 0.7)], Object.assign(end[0], { fix: 1 }), end[1]], self, 0.8, [3, 3], 60, 90, 1.8);
     if (best) tenders.push({ id: 'rib', b, l, r: best, d: 0, dir: 1, t: 2 + R() * 26, ry: 0, w: [99, 99, 99, 99], k: [R(), R(), R(), R()] }); });
-  /* one pier, two timetables: ferry and day-trip catamaran take turns */
-  const line = { id: 'ferry', st: 'gone', d: 0, t: 1, ry: 0, back: false }, dock = { x: 0, z: 0, d: 0 }; { along(main, main.len); Object.assign(dock, { x: sm.x, z: sm.z, d: sm.d }); }
+  /* the main pier: only the passenger catamaran, May to September. The car ferry docks in Sobrica, never here. */
+  const line = { id: 'pax', st: 'gone', d: 0, t: 1, ry: 0, back: false }, dock = { x: 0, z: 0, d: 0 }; { along(main, main.len); Object.assign(dock, { x: sm.x, z: sm.z, d: sm.d }); }
   const walk = Array.from({ length: 44 }, () => ({ t: -1, k: R() })), plank = { x: dock.x + Math.sin(dock.d) * 8.7, z: dock.z + Math.cos(dock.d) * 8.7 }, WAY = [[dock.x + Math.sin(dock.d) * 6.6, dock.z + Math.cos(dock.d) * 6.6], [4.3, -34.4], [1, -39.8]]; let guests = 0;
 
   /* masthead lights */
@@ -257,8 +257,8 @@ export function createBoats(scene, mat, halo, water, sea, fx, few) {
         const sg = q.dir < 0 && L - q.d > 1.5 ? -1 : 1, p = ways(q, q.r, q.d, sg), x = p.x, z = p.z, pd = p.d; { const lf = q.dir > 0 ? L - q.d : q.d; report(q, x, z, pd, q.t < 0 ? 6 * q.br : 0, q.r, q.d, q.dir, q.t < 0 ? Math.min(6.5, 0.6 + lf * 0.45, 1 + (L - lf) * 0.7) : 0); } q.ry = turn(q.ry, pd, Math.min(1, dt * 2.5)); put('rib', x, z, q.ry); fx.trail(q, x, z, 2.6, 0.8, dt); if (q.d > 1) lamp(x, 1.1, z); }
 
       { const l = line, len = main.len; l.t -= dt * g;
-        if (snap) { l.id = v.pax ? 'pax' : 'ferry'; l.st = v.ferry || v.pax ? 'dock' : 'gone'; l.d = v.ferry || v.pax ? len : 0; l.t = 14; l.ry = dock.d; guests = 0; }
-        if (l.st === 'gone' && l.t < 0) { const nx = l.id === 'ferry' && v.pax ? 'pax' : v.ferry ? 'ferry' : v.pax ? 'pax' : null; if (nx) { l.id = nx; l.st = 'in'; l.d = 160; l.L = kinds[nx].L; l.W = kinds[nx].W; l.v = 0; } else l.t = 3; }
+        if (snap) { l.st = v.pax ? 'dock' : 'gone'; l.d = v.pax ? len : 0; l.t = 14; l.ry = dock.d; guests = 0; }
+        if (l.st === 'gone' && l.t < 0) { const nx = v.pax ? 'pax' : null; if (nx) { l.id = nx; l.st = 'in'; l.d = 160; l.L = kinds[nx].L; l.W = kinds[nx].W; l.v = 0; } else l.t = 3; }
         else if (l.st === 'in') { l.d = Math.min(len, l.d + Math.min(l.id === 'pax' ? 13 : 9, 0.5 + 0.2 * (len - l.d)) * l.br * g * dt); if (len - l.d < 0.15) { l.d = len; l.st = 'dock'; l.t = l.id === 'pax' ? 26 : 16; guests = l.id === 'pax' ? walk.length : 10; walk.forEach((w, i) => { w.t = i < guests ? -i * 0.38 - 0.6 : 99; w.k = R(); }); } }
         else if (l.st === 'dock' && l.t < 0) { l.st = 'out'; l.back = true; l.v = 0; }
         else if (l.st === 'out') { l.v = Math.min(l.back ? 2.2 : l.id === 'pax' ? 13 : 9, (l.v || 0) + dt * (l.back ? 0.7 : 1.6)); l.d -= l.v * l.br * g * dt; if (l.back && len - l.d > 15) l.back = false; if (l.d < 160) { l.st = 'gone'; l.t = v.pax ? 5 : 28; } }

@@ -1,8 +1,10 @@
 import { createEngine, guessQuality } from './world/engine.js';
 import { Shift } from './shift.js';
-import { Sim, DEMAND, TICKS, DAY_SECONDS, hourOf, BIZ, MONTHS, JOBS } from './sim.js';
+import { Sim, DEMAND, TICKS, DAY_SECONDS, hourOf, BIZ, MONTHS, JOBS, FISH, FISH_IDS } from './sim.js';
 import { createUI } from './ui.js';
 import { CAST, L, HEARD } from './story.js';
+import { dnevnik } from './dnevnik.js';
+import { telefon } from './telefon.js';
 import { ambience, musicState, setMusic, setSong, setSound, sfx, unlock } from './audio.js';
 
 const LANG = 'en';
@@ -11,7 +13,7 @@ const load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch 
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: play on without saving */ } };
 
 const app = {
-  version: '1.1.0', lang: LANG, music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
+  version: '1.2.1', lang: LANG, music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
   opts: Object.assign({ sound: true, music: true, song: 'theme', hold: true, q: guessQuality() }, load(OPT) || {}),
   bench: null, startBench, sim: null, look: () => eng.lookOut(), unlock, setSpeed, setOpt, newGame, play, pickNew: true, choose: (...a) => choose(...a), startShift: (k, b) => startShift(k, b), sceneDone, look3: (k) => lookAt(k), endShift: (e) => endShift(e), island: (w) => island(w), canWork3: () => canWork3(), leave: () => { ui.who(null); eng.home(); }, shift: null, ask: 0, onPanel, onModal
 };
@@ -23,7 +25,7 @@ function wire() {
     else if (t === 'note') { if (d.tone !== 'info') ui.toast(d.text, d.tone === 'good' ? 'good' : d.tone === 'bad' ? 'bad' : ''); }
     else if (t === 'goal') { sfx.goal(); ui.toast(`${d.g.t}: done.${d.g.reward ? ` +€${d.g.reward}` : ''}`, 'good'); }
     else if (t === 'warning') { sfx.warn(); if (app.speed > 1) setSpeed(1); }
-    else if (t === 'ferry') sfx.horn(); else if (t === 'repaired') sfx.hammer(); else if (sfx[t]) sfx[t]();
+    else if (t === 'ferry') sfx.tap(); else if (t === 'repaired') sfx.hammer(); else if (sfx[t]) sfx[t]();
     if (t === 'paid') { if (!d.res) ui.paid(d); } if (t === 'winter') ui.winter(); if (t === 'year') ui.year(d.year); if (t === 'over') ui.over(); if (t === 'vipdone') ui.vipDone(d); if (t === 'sos') { sfx.warn(); setSpeed(1); ui.hud(); } if (t === 'vip') sfx.horn();
     if (t === 'dayend') ui.evening(d); if (t === 'newday' || t === 'build') save();
   });
@@ -47,18 +49,27 @@ function shiftStep(dt) {
   if (sh.over) endShift();
 }
 /* ---- the 3D island: a page of its own (voznja/), so a phone never holds two worlds. The day waits here until you are back. ---- */
-function canWork3() { const g = app.sim, J = JOBS.bikes; return g.s.me.job === 'bikes' && g.working && g.hour >= J.from - 0.4 && g.hour < J.to - 1.5; }
+function canWork3() { const g = app.sim, j = g.s.me.job, J = JOBS[j]; return (j === 'bikes' || j === 'fisher') && g.working && g.hour >= J.from - 0.4 && g.hour < J.to - 1.5; }
 function island(work) {
   const g = app.sim, s = g.s, m = s.me; if (app.mode !== 'play' || app.shift || app.bench || (work && !canWork3())) return; if (g.wild) { sfx.no(); ui.toast(L('Not in this wind. The island waits for a calm day.', 'Ne v tem vetru. Otok počaka na miren dan.', 'Ne po ovon vitru. Otok čeka bonacu.'), 'bad'); return; }
-  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7), J = JOBS.bikes; s.most = { id, day: s.day, work: work ? 1 : 0 }; app.ask = 0; save();
-  store(OUT, { v: 1, id, at: Date.now(), work: work ? 1 : 0, lang: document.documentElement.lang, g: m.g, name: m.name, cash: Math.round(s.cash), day: s.day, month: g.month, hour: g.hour, energy: m.energy, q: app.opts.q, sound: app.opts.sound, shift: { level: g.skill('bikes'), energy: m.energy, heat: g.heat(), busy: 0.7 + Math.min(1.2, g.tipsOf('bikes') / J.tip) * 0.4, tip: g.tipsOf('bikes') * 0.085 } }); try { localStorage.removeItem(BACK); } catch (e) { /* private mode */ }
-  document.getElementById('title').hidden = true; location.href = 'voznja/';
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7), jb = m.job === 'fisher' ? 'fisher' : 'bikes', J = JOBS[jb]; s.most = { id, day: s.day, work: work ? 1 : 0 }; app.ask = 0; save();
+  store(OUT, { v: 1, id, at: Date.now(), work: work ? 1 : 0, job: jb, nal: s.today.errand ? [s.today.errand] : [], ribe: Object.fromEntries(FISH_IDS.map((k) => [k, FISH[k].w[g.month]])), lang: document.documentElement.lang, g: m.g, name: m.name, cash: Math.round(s.cash), day: s.day, month: g.month, hour: g.hour, energy: m.energy, q: app.opts.q, sound: app.opts.sound, shift: { level: g.skill(jb), energy: m.energy, heat: g.heat(), busy: 0.7 + Math.min(1.2, g.tipsOf('bikes') / JOBS.bikes.tip) * 0.4, tip: g.tipsOf('bikes') * 0.085 } }); try { localStorage.removeItem(BACK); } catch (e) { /* private mode */ }
+  document.getElementById('title').hidden = true;
+  if (window.SP_BAY) { openFrame(''); return; }   // private test page: the island opens over the bay
+  location.href = 'voznja/';
 }
+function openFrame(h) { const f = document.createElement('iframe'); f.src = 'voznja/index.html' + h; f.id = 'otok'; f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:999;background:#8fc1e6'; document.body.append(f); app.away = true; f.onload = () => f.focus(); }
+if (window.SP_BAY) addEventListener('message', (e) => { const f = document.getElementById('otok'); if (e.data !== 'sp-domov' || !f || e.source !== f.contentWindow) return; f.remove(); nullTest(); if (dn.T && dn.T.vrni) testBack(); else islandBack(); });
+function testBack() { delete dn.T.vrni; dn.zapisi(); tel.kartica(); }
 /* what happened on the island counts once: the save remembers the trip it is waiting for */
 function islandBack() {
   const g = app.sim, s = g.s, b = load(BACK), w = s.most; try { localStorage.removeItem(BACK); localStorage.removeItem(OUT); } catch (e) { /* private mode */ } if (!w) return; delete s.most; if (!b || b.id !== w.id || s.day !== w.day) { save(); return; }
   if (b.km >= 0.3) { g.cheer(6, 'island'); ui.toast(`${L('The island did you good', 'Otok ti je dobro del', 'Otok ti je legâ')}: ${b.km.toFixed(1).replace('.', LANG === 'en' ? '.' : ',')} km`, 'good'); }
   const r = b.res; if (w.work && r && g.s.me.job === 'bikes' && g.working) { const n = (v, hi) => Math.max(0, Math.min(hi, +v || 0)), res = { served: Math.round(n(r.served, 60)), lost: Math.round(n(r.lost, 60)), tips: Math.round(n(r.tips, 160)), quality: n(r.quality, 1), energy: n(r.energy, 100) }; g.live = true; while (g.hour < JOBS.bikes.to && s.tick < TICKS - 1 && s.day === w.day) g.tickOnce(); g.live = false; const pay = g.finishWork(res); ui.shiftDone({ job: 'bikes' }, res, pay); }
+  const f = b.ribe; if (f && f.ulov) { const n = Math.max(0, Math.min(25, +f.n || 0)), q = Math.max(0, Math.min(1, +f.q || 0)), list = FISH_IDS.flatMap((k) => Array(Math.max(0, Math.min(25, f.ulov[k] | 0))).fill(k));
+    if (f.izm && w.work && g.s.me.job === 'fisher' && g.working) { const res = { served: Math.round(n * 2.2), lost: Math.max(0, Math.min(30, f.usle | 0)), tips: 0, quality: q, energy: Math.max(8, Math.min(40, +f.e || 20)) }; g.live = true; while (g.hour < JOBS.fisher.to && s.tick < TICKS - 1 && s.day === w.day) g.tickOnce(); g.live = false; const pay = g.finishWork(res, list); ui.shiftDone({ job: 'fisher' }, res, pay); }
+    else if (!f.izm) { const got = g.seaTrip(n, q, list); if (got) ui.toast(`${L('In your crates', 'V tvojih kašetah', 'U tvojin kašetama')}: ${Object.entries(got).map(([k, v]) => `${FISH[k].name.toLowerCase()} ${v}`).join(', ')}`, 'good'); } }
+  if (b.nal && b.nal.k) { const p = g.errand(b.nal.k, b.nal.q); if (p) ui.toast(`${L('Errand done', 'Naloga opravljena', 'Zadatak odrađen')}: +${LANG === 'en' ? '€' + p : p + ' €'}`, 'good'); }
   save(); ui.hud();
 }
 const eur2 = (v) => '€' + (v % 1 ? v.toFixed(2) : v);
@@ -69,13 +80,20 @@ function hear() {
   for (let t = 0; t < 8 && c.length; t++) { const i = c[(Math.random() * c.length) | 0], k = P.keys[i], q = eng.projectAt(P.pos[i * 3], P.pos[i * 3 + 1] + 0.62, P.pos[i * 3 + 2], {}); if (!q.on) continue; const L2 = /^klapa/.test(k) ? ['♪ ♫', '♫', '♪ ♪'] : k[0] === 'k' && +k[1] >= 0 || eng.life.kid(k) ? HEARD.kid : /^(old|kate|tonci|jure|cook|pal)/.test(k) ? HEARD.local : m > 5 ? HEARD.winter : Math.random() < 0.22 ? HEARD.local : HEARD.guest; ui.heard(k, L2[(Math.random() * L2.length) | 0]); return; }
 }
 /* the story: at most one scene a day, always in front of the person who speaks */
-function lookAt(k, palace) { if (palace) return eng.lookPalace(); const c = CAST[k]; if (c.npc && eng.life.P.find(c.npc) >= 0) eng.followPerson(c.npc); else eng.focus(c.site, false); }
+function lookAt(k, palace) { if (palace) return eng.lookPalace(); const c = CAST[k]; if (c.npc && eng.life.P.find(c.npc) >= 0) eng.followPerson(c.npc); else if (c.site === 'boats') eng.arriveView(); else eng.focus(c.site, false); }
 function storyStep() {
   if (app.mode !== 'play' || app.shift || app.modal || app.bench || ui.open || ui.talking || app.sim.s.over) return; const sc = app.sim.scene(); if (!sc) return;
-  app.ask = 0; ui.who(null); lookAt(sc.who, sc.palace); if (sc.id === 'great' || sc.id === 'lamp') sfx.warn(); else sfx.goal(); ui.scene(sc);
+  app.ask = 0; ui.who(null); if (sc.id === 'arrive' || sc.id === 'home') eng.arriveView(); else lookAt(sc.who, sc.palace); if (sc.id === 'great' || sc.id === 'lamp') sfx.warn(); else sfx.goal(); ui.scene(sc);
 }
 function sceneDone(sc, fx) {
   const g = app.sim; g.seen(sc.id); g.fx(fx || {}); if (sc.id === 'light') sfx.horn(); save(); if (fx && fx.do === 'storm') { startShift('storm'); return; } if (fx && fx.do === 'sea') { startShift('sea', sc.id === 'night' ? 'srdela' : 'hobotnica'); return; } eng.home(); ui.hud(); if (fx && fx.end) ui.ending();
+}
+/* phone test, only for whoever opens the address with #telefon: a log of speed, slips and results, and a report to copy */
+const dn = dnevnik('zaliv', app.version); let tel = null;
+const nullTest = () => { app.away = false; dn.tiho = false; dn.beri(); };
+function testRun(k) {
+  if (k === 'zaliv') { document.getElementById('title').hidden = true; startBench(); return; }
+  if (window.SP_BAY) { dn.tiho = true; openFrame('#t-' + k); return; } location.href = 'voznja/#t-' + k;
 }
 /* speed test: five 6-second flights through the hardest scenes */
 const SCENES = [['Whole bay, midday', 12, 'sunny'], ['Waterfront, afternoon', 15.5, 'sunny'], ['Street close up', 11, 'sunny'], ['Mega storm', 14, 'storm'], ['Sunset over the sea', 19.6, 'sunny']];
@@ -87,6 +105,7 @@ function benchFrame(ms) {
 }
 function endBench() {
   const out = app.bench.out; app.bench = null; document.body.classList.remove('bench'); eng.home(true); const cv = eng.renderer.domElement;
+  if (dn.T && dn.T.vrni) { delete dn.T.vrni; dn.info(`kakovost ${app.opts.q}, ${eng.fx}, slika ${cv.width} × ${cv.height}, merilo ${Math.round(eng.scale * 100)} %, ${eng.calls()[0]} klicev, ${Math.round(eng.calls()[1] / 1000)}k trikotnikov, ${eng.gpu()}`); dn.cilj('zaliv', out.map((o) => `${o.n} ${Math.round(o.fps)}/${Math.round(o.low)}`).join(', ')); if (app.mode === 'title') document.getElementById('title').hidden = false; tel.kartica(); return; }
   ui.benchResult(out, { device: (navigator.userAgent.match(/\(([^)]+)\)/) || [])[1] || '', gpu: eng.gpu(), size: `${cv.width} × ${cv.height}`, scale: Math.round(eng.scale * 100) + '%', q: app.opts.q, fx: eng.fx, calls: eng.calls() });
 }
 function onModal(v) { app.modal = v; }
@@ -97,7 +116,7 @@ function play(fresh) {
 }
 
 /* what the 3D view needs to know, rebuilt in place every frame (no garbage) */
-const view = { hour: 9, wx: 'sunny', crowd: 0, riders: 0, parked: 0, tables: 0, diners: 0, beach: 0, anchor: 0, tours: 0, pax: false, fish: true, ferry: true, small: true, pace: 1, moored: 0, spin: false, me: {}, stage: null, biz: { workshop: {}, bikes: {}, konoba: {}, boats: {} } };
+const view = { hour: 9, wx: 'sunny', crowd: 0, riders: 0, parked: 0, tables: 0, diners: 0, beach: 0, anchor: 0, tours: 0, pax: false, fish: true, small: true, pace: 1, moored: 0, spin: false, me: {}, stage: null, biz: { workshop: {}, bikes: {}, konoba: {}, boats: {} } };
 const CW = { sunny: 1, jugo: 0.6, bura: 0.14, storm: 0.02 }, bell = (h, a, b, e) => Math.max(0, Math.min(1, (h - a) / e, (b - h) / e));
 const LV = { boats: (m) => (m < 6 ? 3 : 1), konoba: (m) => (m < 6 ? 5 : 1), bikes: (m) => (m < 6 ? 3 : 1), workshop: () => 2 };   // how the village runs while others own it
 function fill(frac, ts) {
@@ -110,8 +129,8 @@ function fill(frac, ts) {
   v.diners = title ? 12 : open ? Math.min(v.tables * 2, Math.round((mineK ? g.demand('konoba') : (78 * d + 6) * cw) / 4 * (bell(h, 17.8, 23.6, 1) + 0.4 * bell(h, 11.8, 14.8, 0.6)))) : 0; if (mineK && s.food <= 0 && !title) v.diners = 0;
   v.beach = d * (wx === 'sunny' ? 1 : wx === 'jugo' ? 0.2 : 0) * bell(h, 8.5, 20, 1.6); if (d < 0.3) v.beach = 0;
   const lee = wx === 'storm' ? 0.2 : wx === 'bura' ? 0.45 : wx === 'jugo' ? 0.75 : 1; v.anchor = title ? 0.85 : (d * 0.98 + 0.01) * lee; v.moored = Math.min(1, d * 1.1 + 0.04) * (wx === 'storm' ? 0.35 : wx === 'bura' ? 0.6 : 1);
-  v.tours = title ? 0.9 : (wx === 'sunny' ? d : wx === 'jugo' ? d * 0.4 : 0) * (h > 7.5 && h < 21 ? 1 : 0.3); v.pax = title || (d > 0.45 && (wx === 'sunny' || wx === 'jugo')); v.fish = wx === 'sunny' || wx === 'jugo'; v.ferry = wx === 'sunny' || wx === 'jugo'; v.small = title || !s.prep.riva;
-  v.open = !!open && ((h > 11 && h < 23.6) || title); v.bikesOpen = title || (bopen && h > 7.5 && h < 19 && !s.prep.bikes); v.smith = title || (h > 7.5 && h < 18 && wx !== 'storm' && wx !== 'bura'); v.shop = h > 7 && h < 20 && wx !== 'storm'; v.oldman = wx === 'sunny' && h > 7 && h < 21;
+  v.tours = title ? 0.9 : (wx === 'sunny' ? d : wx === 'jugo' ? d * 0.4 : 0) * (h > 7.5 && h < 21 ? 1 : 0.3); v.pax = title || ((g.boatSeason || (s.story.lamp && !s.story.over)) && (wx === 'sunny' || wx === 'jugo') && h > 8 && h < 19) || (app.mode === 'play' && ((s.day === 0 && h < 8) || (s.story.lamp && !s.story.over && !g.wild))); v.fish = wx === 'sunny' || wx === 'jugo'; v.small = title || !s.prep.riva;
+  v.open = !!open && ((h > 11 && h < 23.6) || title); v.bikesOpen = title || (bopen && h > 7.5 && h < 19 && !s.prep.bikes); v.smith = title || (h > 7.5 && h < 18 && wx !== 'storm' && wx !== 'bura'); v.shop = h > 7 && h < 20 && wx !== 'storm'; v.oldman = wx === 'sunny' && (h > 7 || (app.mode === 'play' && s.day === 0)) && h < 21;
   v.stage = app.mode === 'pick' ? app.pick : null; { const e = v.me, m2 = s.me; e.g = app.mode === 'play' ? m2.g : null; e.shift = app.shift; e.job = app.shift ? (app.shift.job === 'rescue' ? 'fisher' : app.shift.job) : m2.job; e.rescue = !!app.shift && app.shift.job === 'rescue'; v.vip = app.mode === 'play' && g.vipHere && h > 9.5 && h < 23.2; { const B = s.biz.boats, L0 = B.lvl || (m < 6 ? 3 : 1); v.rent = title ? 6 : s.prep.boats || wx === 'storm' || wx === 'bura' ? 0 : Math.max(0, BIZ.boats.fleet[L0 - 1] - (h > 8 && h < 18.5 ? (B.lvl ? Math.ceil((s.today.boats || 0) * 0.5) : Math.round(d * 5 * cw)) : 0)); v.sosNow = !!s.sos; } e.on = !app.shift && g.onShift; e.home = !app.shift && (h > 23.4 || h < 7 || m2.sick > 0 || wx === 'storm'); }
   v.sea = app.mode === 'play' && (wx === 'sunny' || wx === 'jugo') && h > 5.4 && h < 11.6; v.lang = LANG; v.ane = app.mode === 'play' && !!s.story.over; v.own = g.boat; v.fishday = (wx === 'sunny' || wx === 'jugo') && !title; v.win = title ? 0 : [0, 0, 0, 0, 0.12, 0.35, 0.8, 1, 1, 1, 0.7, 0.3][m]; v.lamp = app.mode === 'play' && !!s.story.lamp || (app.mode === 'title' && s.story.lamp);
   for (const k in v.biz) { const b = v.biz[k]; b.lvl = title ? Math.max(1, s.biz[k].lvl) : s.biz[k].lvl || LV[k](m); b.cond = title || !s.biz[k].lvl ? 100 : s.biz[k].cond; b.stowed = k === 'konoba' ? s.prep.konoba : k === 'boats' ? s.prep.boats : s.prep.bikes; }
@@ -130,7 +149,7 @@ function step(dt, first) {
   if (app.shift) ui.shiftFrame(eng, app.shift); ui.heardFrame(eng, dt); if ((hearT -= dt) < 0) { hearT = 1.5 + Math.random() * 2.2; hear(); }
   if (app.mode === 'play') { ui.placePins(eng); if ((slow += dt) > 0.25) { slow = 0; ui.hud(); ui.pinState(); ui.needle(); ui.refresh(); } if ((popT += dt) > 0.45) { popT = 0; ui.flushPops(eng); } if ((saveT += dt) > 20) { saveT = 0; save(); } }
 }
-function loop(now) { requestAnimationFrame(loop); if (app.frozen) return; const ms = now - prev; prev = now; eng.adapt(ms); benchFrame(ms); step(Math.min(0.05, ms / 1000)); eng.render(); }
+function loop(now) { requestAnimationFrame(loop); if (app.frozen || app.away) { prev = now; return; } const ms = Math.max(0, now - prev); prev = now; eng.adapt(ms); benchFrame(ms); dn.slika(ms, app.bench ? 'test hitrosti' : app.shift ? 'izmena' : app.mode === 'play' ? (view.wx === 'storm' ? 'igra, nevihta' : 'igra') : 'naslov'); step(Math.min(0.05, ms / 1000)); eng.render(); }
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); prev = performance.now(); });
 addEventListener('pagehide', save);
@@ -142,9 +161,10 @@ async function boot() {
   setSound(app.opts.sound); setMusic(app.opts.music); setSong(app.opts.song); const s = load(KEY); app.opts.ask = app.opts.ask !== false; app.sim = new Sim(s && s.v === 1 ? s : null); ui = createUI(app); wire(); ui.bar(0.3); await paint();
   try { eng = await createEngine(document.getElementById('world'), app.opts.q, 'map/', (v) => ui.bar(0.3 + v * 0.45)); } catch (e) { console.error(e); document.getElementById('t-line').textContent = (/map|fetch|webp|png/i.test(e.message) ? 'The map could not be loaded. Check the connection and reload.' : 'This device cannot show 3D graphics. Try another browser, or turn on hardware acceleration.'); document.getElementById('t-act').innerHTML = ''; return; }
   eng.onPick = (id) => { if (app.mode !== 'play' || app.shift) return; if (id === 'sea') { sfx.plop(); if (!ui.open && !eng.following) return; id = null; } if (id) { sfx.tap(); ui.show(id); } else { ui.hide(); if (eng.following) { ui.who(null); eng.home(); } } }; eng.onBolt = sfx.thunder; eng.fauna.onSight = () => { if (app.mode !== 'play' || app.shift || app.bench) return; sfx.dolphin(); const w = app.sim.cheer(4, 'dolphins'); ui.toast('Dolphins in the bay!' + (w ? ' Spirits +4' : ''), 'good'); }; eng.onGone = () => { if (app.mode !== 'play' || app.shift) return; if (ui.open) eng.focus(ui.open, true); else { ui.who(null); eng.home(); } }; eng.onPerson = (k) => { if (app.mode === 'pick') { if (k === 'mef' || k === 'mem') ui.pickSet(k[2]); return; } if (app.mode !== 'play' || app.shift) return; if (k[0] === 'c' && +k[1] >= 0) { sfx.meow(); eng.fauna.pet(+k[1]); if (app.sim.cheer(2, 'cat')) ui.toast('Spirits +2', 'good'); ui.hide(); ui.who(k); eng.followPerson(k); return; } sfx.tap(); ui.hide(); if (k === 'me') return ui.show('me'); ui.who(k); eng.followPerson(k); };
-  const cv = eng.renderer.domElement; cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); save(); }); cv.addEventListener('webglcontextrestored', () => location.reload());
+  const cv = eng.renderer.domElement; cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); dn.dogodek('zaliv: grafika se je izgubila'); save(); }); cv.addEventListener('webglcontextrestored', () => location.reload());
   ui.bar(0.8); await paint(); step(0.016, true); eng.render(); ui.bar(1); await paint();
   ui.title(s && s.v === 1 ? `${(s.day % 10) + 1} ${MONTHS[Math.floor(s.day / 10) % 12]}, year ${Math.floor(s.day / 120) + 1}` : ''); prev = performance.now(); if (app.sim.s.most && s && s.v === 1 && app.sim.s.me.g) { const b = load(BACK); if (b && b.id === app.sim.s.most.id) { play(false); islandBack(); } }
+  tel = telefon(dn, { zazeni: testRun, zapri: () => ui.closeModal(), modal: ui.modal }); dn.pripravljen(); if (location.hash === '#telefon') { if (!dn.T) dn.zacni(); history.replaceState(null, '', location.pathname + location.search); tel.kartica(); } else if (dn.T && dn.T.vrni) testBack(); app.tel = () => (dn.T ? tel : null);
   if (location.hash === '#test') app.frozen = true, window.SP = { app, get eng() { return eng; }, ui, step, view }; requestAnimationFrame(loop);
 }
 boot();

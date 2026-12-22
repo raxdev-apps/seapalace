@@ -11,13 +11,13 @@ W=lambda d,t,w:f"app.sim.s.day={d};app.sim.s.tick={t};app.sim.s.wx[0].k='{w}';"
 C=lambda p,t:f"eng.ctl.target.set({t});eng.cam.position.set({p});"
 S="for(let i=0;i<%d;i++){view.snap=true;step(0.05,i%%40==0)};app.sim.s.story.last=999;"
 N='app.sim.scene=()=>null;'
-SH=lambda j:"ui.hide();ui.closeModal();app.shift=null;app.sim.s.today.worked=0;app.sim.s.today.duty=0;app.sim.s.me.sick=0;app.sim.s.me.off=false;app.sim.s.me.energy=80;"+("app.startShift('storm');" if j=='storm' else f"app.sim.s.me.job='{j}';app.startShift();")+"for(let i=0;i<300;i++){app.shift&&app.shift.update(0.03)};for(let i=0;i<50;i++)eng.update(0.05,view);"
+SJ=lambda j:"ui.hide();ui.closeModal();app.shift=null;app.sim.s.today.worked=0;app.sim.s.today.duty=0;app.sim.s.me.sick=0;app.sim.s.me.off=false;app.sim.s.me.energy=80;"+("app.startShift('storm');" if j=='storm' else f"app.sim.s.me.job='{j}';app.startShift();")+"for(let i=0;i<300;i++){app.shift&&app.shift.update(0.03)};for(let i=0;i<50;i++)eng.update(0.05,view);"
 FO=lambda k,d,y=1.0,x=0:"eng.ctl.minDistance=1;{const P=eng.life.P;step(0.05,true);const i=P.find('"+k+"');window.fi=i;if(i>=0){const X=P.pos[i*3],Y=P.pos[i*3+1],Z=P.pos[i*3+2];eng.followPerson('"+k+"');for(let q=0;q<30;q++)step(0.05);eng.followPerson(null);eng.ctl.minDistance=1;eng.ctl.target.set(X,Y,Z);eng.cam.position.set(X+"+str(x)+",Y+"+str(y)+",Z+"+str(d)+");}}"
 J=[]
 
 B="app.sim.s.biz.boats.lvl=4;app.sim.s.me.energy=90;"
-for v in 'dm':
-    J+= [(v,v+'_dock',D+N+W(35,16,'sunny')+B+SH('dock')),
+for v in "dm":
+    J+= [(v,v+'_dock',D+N+W(35,16,'sunny')+B+SJ('dock')),
      (v,v+'_resc',D+N+W(35,14,'jugo')+B+"app.shift=null;ui.hide();ui.closeModal();document.getElementById('shift').hidden=true;document.querySelectorAll('.spot').forEach(e=>e.style.display='none');app.sim.s.sos=app.sim.hour+2;app.startShift('rescue');for(let i=0;i<120;i++){app.shift&&app.shift.update(0.03)};for(let i=0;i<50;i++)eng.update(0.05,view);")]
 J+=[('d','d_bay',D+N+W(35,13,'sunny')+B+"app.shift=null;ui.hide();ui.closeModal();document.getElementById('shift').hidden=true;document.querySelectorAll('.spot').forEach(e=>e.style.display='none');eng.home(true);"+S%60),
  ('d','d_vip',D+N+W(35,13,'sunny')+B+"app.shift=null;ui.hide();ui.closeModal();document.getElementById('shift').hidden=true;document.querySelectorAll('.spot').forEach(e=>e.style.display='none');app.vipSeen=35;app.sim.s.vip={day:35,yacht:'Aurora',want:['fish','service','berth'],got:{}};"+S%60+FO('vip0',5,1.6,1.5)),

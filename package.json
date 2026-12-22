@@ -1,6 +1,6 @@
 {
   "name": "seapalace",
-  "version": "1.1.0",
+  "version": "1.2.1",
   "private": true,
   "type": "module",
   "description": "SeaPalace - island tycoon and weather survival, by RAXDEV",
@@ -11,6 +11,7 @@
   },
   "devDependencies": {
     "@fontsource/figtree": "^5.0.0",
+    "@fontsource/kalam": "^5.3.1",
     "@fontsource/marcellus": "^5.0.0",
     "esbuild": "^0.25.0",
     "fflate": "^0.8.4",

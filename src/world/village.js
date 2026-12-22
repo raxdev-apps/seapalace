@@ -196,9 +196,9 @@ export function buildVillage(scene, TX) {
   const k = SITES.konoba, km = M(k.x, k.y, k.z, k.ry, SC); for (let i = 0; i < 14; i++) { const t = i / 13, q = V((t - 0.5) * 8, 2.9 - Math.sin(t * Math.PI * 2) ** 2 * 0.35, k.d / 2 + 3.4).applyMatrix4(km); lamp(q.x, q.y, q.z, false); }
   { const b = new Bag(); for (const x of [-4, 0, 4]) b.box(0.08, 2.95, 0.08, x, 0, k.d / 2 + 3.4, ID, 0x6d4c33); parts.konoba.poles = b.mesh(mats.misc); parts.konoba.group.add(parts.konoba.poles); }
 
-  for (const k in mm) if (B[k].p.length) scene.add(B[k].mesh(mm[k])); scene.add(B.misc.mesh(mats.misc), B.glow.mesh(mats.glow, false, false));
+  for (const k in mm) if (B[k].p.length) scene.add(B[k].mesh(mm[k])); const miscMesh = B.misc.mesh(mats.misc); scene.add(miscMesh, B.glow.mesh(mats.glow, false, false));
   const discs = disc.mesh(mats.disc, false, false); discs.renderOrder = 2; scene.add(discs);
   const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(halo, 3)); const halos = new THREE.Points(hg, mats.halo); halos.renderOrder = 4; halos.matrixAutoUpdate = false; scene.add(halos);
   const hit = Object.entries(SITES).map(([id, s]) => { const m = new THREE.Mesh(new THREE.BoxGeometry((s.w + 1) * SC, (s.h + 2.4) * SC, (s.d + 3) * SC)); m.position.set(s.x, s.y + (s.h / 2 + 1) * SC, s.z); m.rotation.y = s.ry; m.updateMatrixWorld(); m.userData.id = id; return m; });
-  return { mats, parts, hit, tex, sea, garden, chimneys, flame, coast, overlays: [discs, halos, flame] };
+  return { misc: miscMesh, mats, parts, hit, tex, sea, garden, chimneys, flame, coast, overlays: [discs, halos, flame] };
 }
