@@ -18,7 +18,7 @@ const load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch 
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: play on without saving */ } };
 
 const app = {
-  version: '1.13.1', ultra: () => (moc === null ? (moc = zmoreUltra()) : moc), lang: LANG, music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
+  version: '1.16.0', ultra: () => (moc === null ? (moc = zmoreUltra()) : moc), lang: LANG, music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
   opts: Object.assign({ sound: true, music: true, song: 'theme', hold: true, q: guessQuality() }, load(OPT) || {}),
   bench: null, startBench, sim: null, look: () => eng.lookOut(), unlock, setSpeed, setOpt, newGame, play, pickNew: true, choose: (...a) => choose(...a), startShift: (k, b) => startShift(k, b), sceneDone, look3: (k) => lookAt(k), endShift: (e) => endShift(e), island: (w) => island(w), canWork3: () => canWork3(), canScene3: (sc) => canScene3(sc), scene3: () => scene3(), leave: () => { ui.who(null); eng.home(); }, shift: null, ask: 0, onPanel, onModal
 };
@@ -56,13 +56,13 @@ function shiftStep(dt) {
   if (sh.over) endShift();
 }
 /* ---- the 3D island: a page of its own (voznja/), so a phone never holds two worlds. The day waits here until you are back. ---- */
-function canWork3() { const g = app.sim, j = g.s.me.job, J = JOBS[j]; return /^(bikes|fisher|dock|waiter)$/.test(j) && g.working && g.hour >= J.from - 0.4 && g.hour < J.to - 1.5; }
+function canWork3() { const g = app.sim, j = g.s.me.job, J = JOBS[j]; return /^(bikes|fisher|dock|waiter|baker|host)$/.test(j) && g.working && g.hour >= J.from - 0.4 && g.hour < J.to - 1.5; }
 /* a scene can be played where it happens; storms, the first day and scenes that start work stay in the bay */
-function canScene3(sc) { const g = app.sim; return app.mode === 'play' && !g.wild && g.s.day > 0 && !/^(home|light|lamp|great)$/.test(sc.id) && !(sc.opt || []).some((o) => o.fx && o.fx.do) && !(sc.fx && sc.fx.do) && !(document.documentElement.dataset.no3 === '1'); }
+function canScene3(sc) { const g = app.sim; return app.mode === 'play' && !g.wild && g.s.day > 0 && !/^(home|light|lamp|great)$|^ev_/.test(sc.id) && !(sc.opt || []).some((o) => o.fx && o.fx.do) && !(sc.fx && sc.fx.do) && !(document.documentElement.dataset.no3 === '1'); }
 function scene3() { if (app.sim.wild) return; const p = ui.sceneAway(); if (p) island(0, p); }
 function island(work, scena, prvi) {
   const g = app.sim, s = g.s, m = s.me; if (app.mode !== 'play' || app.shift || app.bench || (work && !canWork3())) return; if (g.wild) { sfx.no(); ui.toast(L('Not in this wind. The island waits for a calm day.', 'Ne v tem vetru. Otok počaka na miren dan.', 'Ne po ovon vitru. Otok čeka bonacu.'), 'bad'); return; }
-  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7), jb = /^(fisher|dock|waiter)$/.test(m.job) ? m.job : 'bikes'; s.most = { id, day: s.day, work: work ? 1 : 0, ...(scena ? { scena: scena.id } : {}), ...(prvi ? { prihod: 1 } : {}) }; app.ask = 0; save();
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7), jb = /^(fisher|dock|waiter|baker|host)$/.test(m.job) ? m.job : 'bikes'; s.most = { id, day: s.day, work: work ? 1 : 0, ...(scena ? { scena: scena.id } : {}), ...(prvi ? { prihod: 1 } : {}) }; app.ask = 0; save();
   store(OUT, { v: 1, id, at: Date.now(), work: work ? 1 : 0, scena: scena || null, prihod: prvi ? firstDay() : null, job: jb, nal: s.today.errand ? [s.today.errand] : [], ribe: Object.fromEntries(FISH_IDS.map((k) => [k, FISH[k].w[g.month]])), lang: document.documentElement.lang, g: m.g, name: m.name, cash: Math.round(s.cash), day: s.day, month: g.month, hour: g.hour, wx: g.weather, energy: m.energy, q: app.opts.q, sound: app.opts.sound, shift: { level: g.skill(jb), energy: m.energy, heat: g.heat(), busy: 0.7 + Math.min(1.2, g.tipsOf(jb) / Math.max(1, JOBS[jb].tip)) * 0.4, tip: g.tipsOf(jb) * 0.085 } }); try { localStorage.removeItem(BACK); } catch (e) { /* private mode */ }
   document.getElementById('title').hidden = true;
   if (window.SP_BAY) { openFrame(''); return; }   // private test page: the island opens over the bay
@@ -75,7 +75,7 @@ function testBack() { delete dn.T.vrni; dn.zapisi(); tel.kartica(); }
 function islandBack() {
   const g = app.sim, s = g.s, b = load(BACK), w = s.most; try { localStorage.removeItem(BACK); localStorage.removeItem(OUT); } catch (e) { /* private mode */ } if (!w) return; delete s.most; if (!b || b.id !== w.id || s.day !== w.day) { save(); return; }
   if (b.km >= 0.3) { g.cheer(6, 'island'); ui.toast(`${L('The island did you good', 'Otok ti je dobro del', 'Otok ti je legâ')}: ${b.km.toFixed(1).replace('.', LANG === 'en' ? '.' : ',')} km`, 'good'); }
-  const r = b.res; if (w.work && r && /^(bikes|dock|waiter)$/.test(g.s.me.job) && g.working) { const jb = g.s.me.job; const n = (v, hi) => Math.max(0, Math.min(hi, +v || 0)), res = { served: Math.round(n(r.served, 60)), lost: Math.round(n(r.lost, 60)), tips: Math.round(n(r.tips, 160)), quality: n(r.quality, 1), energy: n(r.energy, 100) }; g.live = true; while (g.hour < JOBS[jb].to && s.tick < TICKS - 1 && s.day === w.day) g.tickOnce(); g.live = false; const pay = g.finishWork(res); ui.shiftDone({ job: jb }, res, pay); }
+  const r = b.res; if (w.work && r && /^(bikes|dock|waiter|baker|host)$/.test(g.s.me.job) && g.working) { const jb = g.s.me.job; const n = (v, hi) => Math.max(0, Math.min(hi, +v || 0)), res = { served: Math.round(n(r.served, 60)), lost: Math.round(n(r.lost, 60)), tips: Math.round(n(r.tips, 160)), quality: n(r.quality, 1), energy: n(r.energy, 100) }; g.live = true; while (g.hour < JOBS[jb].to && s.tick < TICKS - 1 && s.day === w.day) g.tickOnce(); g.live = false; const pay = g.finishWork(res); ui.shiftDone({ job: jb }, res, pay); }
   if (w.work && r) mrxDelo(r.quality); if (b.ribe && b.ribe.n > 0) { if (b.ribe.izm && w.work) mrxDelo(b.ribe.q); else mrx(50); rx.steje('ribe', Math.min(25, b.ribe.n | 0)); } if (b.nal && b.nal.k) { mrx(60 + 60 * Math.max(0, Math.min(1, +b.nal.q || 0))); if (b.nal.k === 'kolo') rx.steje('kolo'); }
   const f = b.ribe; if (f && f.ulov) { const n = Math.max(0, Math.min(25, +f.n || 0)), q = Math.max(0, Math.min(1, +f.q || 0)), list = FISH_IDS.flatMap((k) => Array(Math.max(0, Math.min(25, f.ulov[k] | 0))).fill(k));
     if (f.izm && w.work && g.s.me.job === 'fisher' && g.working) { const res = { served: Math.round(n * 2.2), lost: Math.max(0, Math.min(30, f.usle | 0)), tips: 0, quality: q, energy: Math.max(8, Math.min(40, +f.e || 20)) }; g.live = true; while (g.hour < JOBS.fisher.to && s.tick < TICKS - 1 && s.day === w.day) g.tickOnce(); g.live = false; const pay = g.finishWork(res, list); ui.shiftDone({ job: 'fisher' }, res, pay); }
@@ -100,7 +100,7 @@ function storyStep() {
   app.ask = 0; ui.who(null); if (sc.id === 'arrive' || sc.id === 'home') eng.arriveView(); else lookAt(sc.who, sc.palace); if (sc.id === 'great' || sc.id === 'lamp') sfx.warn(); else sfx.goal(); ui.scene(sc);
 }
 function sceneDone(sc, fx) {
-  const g = app.sim; g.seen(sc.id); g.fx(fx || {}); mrx(50); rx.preveri(); if (sc.id === 'light') sfx.horn(); save(); if (fx && fx.do === 'storm') { startShift('storm'); return; } if (fx && fx.do === 'sea') { startShift('sea', sc.id === 'night' ? 'srdela' : 'hobotnica'); return; } eng.home(); ui.hud(); if (fx && fx.end) ui.ending();
+  const g = app.sim; g.seen(sc.id); g.fx(fx || {}); if (sc.id.startsWith('ev_')) { const t = [fx.cash && `${fx.cash > 0 ? '+' : '−'}${LANG === 'en' ? '€' + Math.abs(fx.cash) : Math.abs(fx.cash) + ' €'}`, fx.energy && `${L('energy', 'moči', 'snaga')} ${fx.energy > 0 ? '+' : '−'}${Math.abs(fx.energy)}`, fx.will && `${L('spirits', 'volja', 'voja')} ${fx.will > 0 ? '+' : '−'}${Math.abs(fx.will)}`, fx.rep && `${L('the bay’s good name', 'ugled zaliva', 'ugled uvale')} ${fx.rep > 0 ? '▲' : '▼'}`, (() => { const d = rx && rx.zasluzi(50); return d && `+${d} mRX`; })()].filter(Boolean); if (t.length) ui.toast(t.join('   '), (fx.all || 0) < 0 ? 'bad' : 'good'); } else mrx(50); rx.preveri(); if (sc.id === 'light') sfx.horn(); save(); if (fx && fx.do === 'storm') { startShift('storm'); return; } if (fx && fx.do === 'sea') { startShift('sea', sc.id === 'night' ? 'srdela' : 'hobotnica'); return; } eng.home(); ui.hud(); if (fx && fx.end) ui.ending();
 }
 /* phone test, only for whoever opens the address with #telefon: a log of speed, slips and results, and a report to copy */
 const dn = dnevnik('zaliv', app.version); let tel = null;

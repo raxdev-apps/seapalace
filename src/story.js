@@ -19,7 +19,7 @@ export const CAST = {
   kern: { name: 'Viktor Kern', npc: '', site: 'apartments', role: L('Investor', 'Investitor', 'Investitor'), hue: '#55636e', minor: 1 }
 };
 export const FOLK = ['frane', 'tonci', 'kate', 'ante', 'marija', 'stipe', 'iva'];
-export const OWNER = { bikes: 'iva', workshop: 'stipe', konoba: 'ante', boats: 'tonci' };
+export const OWNER = { bikes: 'iva', bakery: 'marija', apartments: 'kate', workshop: 'stipe', konoba: 'ante', boats: 'tonci' };
 export const TRUST = [L('Stranger', 'Tujec v vasi', 'Furešt'), L('Known face', 'Znan obraz', 'Poznato lice'), L('Good neighbour', 'Dober sosed', 'Dobar susid'), L('Friend', 'Prijateljstvo', 'Prijateljstvo'), L('Family', 'Kot družina', 'Ka svoj rod')];
 export const hearts = (t) => Math.max(0, Math.min(5, Math.round(t / 20)));
 export const rankOf = (t) => TRUST[Math.max(0, Math.min(4, Math.floor(t / 20)))];
@@ -320,7 +320,7 @@ export function trust(g, k, n) { const t = S(g).t; if (k in t && n > 0) n *= t[k
 export function apply(g, fx = {}) {
   const st = S(g), m = g.s.me; if (fx.all) for (const k of FOLK) trust(g, k, fx.all); if (fx.t) for (const k in fx.t) trust(g, k, fx.t[k]);
   if (fx.cash > 0) g.earn(fx.cash, 'story'); if (fx.cash < 0) g.pay(-fx.cash, 'story'); const c = (v) => Math.max(0, Math.min(100, v)); if (fx.energy) m.energy = c(m.energy + fx.energy); if (fx.will) m.will = c(m.will + fx.will);
-  if (fx.item && !st.items.includes(fx.item)) st.items.push(fx.item); if (fx.flag) st.flags[fx.flag] = 1; if (fx.rep) g.s.rep = Math.min(5, g.s.rep + fx.rep); if (fx.chapter) st.ch = Math.max(st.ch, fx.chapter); if (fx.lamp) st.lamp = 1; if (fx.wood) g.house.wood = Math.max(0, Math.min(100, g.house.wood + fx.wood)); if (fx.end) st.over = 1; if (fx.fish) for (const k in fx.fish) g.s.fish[k] = (g.s.fish[k] || 0) + fx.fish[k];
+  if (fx.item && !st.items.includes(fx.item)) st.items.push(fx.item); if (fx.flag) st.flags[fx.flag] = 1; if (fx.rep) g.s.rep = Math.min(5, g.s.rep + fx.rep); if (fx.chapter) st.ch = Math.max(st.ch, fx.chapter); if (fx.lamp) st.lamp = 1; if (fx.wood) g.house.wood = Math.max(0, Math.min(100, g.house.wood + fx.wood)); if (fx.pantry) g.house.food = Math.max(0, g.house.food + fx.pantry); if (fx.end) st.over = 1; if (fx.fish) for (const k in fx.fish) g.s.fish[k] = (g.s.fish[k] || 0) + fx.fish[k];
 }
 export function chat(g, k) { // one line a day that has not been heard for a while
   const st = S(g), day = D(g), first = st.talk[k] !== day, L3 = CHAT[k].map((c, i) => i).filter((i) => { const o = CHAT[k][i][1] || {}; return !(o.w && g.summer) && !(o.s && !g.summer) && !(o.t && st.t[k] < o.t); }), n = st.said[k] || 0;

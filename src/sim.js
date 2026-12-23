@@ -3,6 +3,7 @@
    depends on frame rate. */
 
 import { L, fresh as freshStory, nextScene, apply, trust, chat, OWNER, CAST, FOLK } from './story.js';
+import { dailyEvent, eventNow } from './dogodki.js';
 
 export const TICKS = 40;            // ticks per in-game day
 export const DAYS_PER_MONTH = 10;
@@ -41,6 +42,14 @@ export const BIZ = {
     name: 'Local Konoba', price: 2400, upkeep: [78, 126, 190, 280, 400],
     upgrade: [2600, 6500, 14500, 30000], seats: [16, 24, 34, 48, 66], spend: [20, 22, 24, 27, 31]
   },
+  bakery: {
+    name: 'Bakery & Grocery', price: 0, upkeep: [44, 66, 98, 142, 200],
+    upgrade: [1900, 4800, 10500, 21000], loaves: [30, 44, 62, 86, 116], spend: [7, 8, 9, 10, 12]
+  },
+  apartments: {
+    name: 'Stone Apartments', price: 0, upkeep: [40, 66, 104, 156, 230],
+    upgrade: [3200, 7800, 16500, 32000], rooms: [3, 5, 8, 12, 18], rate: [58, 64, 72, 82, 96]
+  },
   boats: {
     name: L('Boats and moorings', 'Čolni in privezi', 'Brodi i vezovi'), price: 0, upkeep: [46, 70, 104, 150, 210],
     upgrade: [2400, 6000, 13000, 26000], fleet: [3, 5, 7, 10, 14], rate: [48, 54, 61, 69, 78], berths: [4, 6, 9, 13, 18], fee: [28, 32, 38, 46, 56]
@@ -50,6 +59,8 @@ export const BIZ = {
 export const JOBS = {
   waiter: { name: 'Waiter', at: 'konoba', place: 'Local Konoba', from: 17.5, to: 23, pay: 40, tip: 32, e: 33, text: 'Take orders, carry plates, bring the bill. Fair pay, and the tips are yours.' },
   cook: { name: 'Grill cook', at: 'konoba', place: 'Local Konoba', from: 17.5, to: 23, pay: 56, tip: 9, e: 38, text: 'Fish on the grill, off at the right moment. The best wage and the hottest place.' },
+  baker: { name: L('Baker', 'Delo v pekarni', 'Posal u pekari'), at: 'bakery', place: L('Marija’s bakery', 'Marijina pekarna', 'Marijina pekara'), from: 6, to: 10.5, pay: 46, tip: 8, e: 31, text: L('Bread, burek and croissants, out of the oven at the right moment. The afternoon and the evening are yours.', 'Kruh, burek in rogljički, iz peči ob pravem trenutku. Popoldne in večer sta tvoja.', 'Kruv, burek i kroasani, iz peći u pravi čas. Popodne i večer su tvoji.') },
+  host: { name: L('Apartments', 'Apartmaji', 'Apartmani'), at: 'apartments', place: L('Kate’s apartments', 'Katini apartmaji', 'Katini apartmani'), from: 10, to: 15.5, pay: 45, tip: 18, e: 30, text: L('Keys, suitcases, fresh sheets. A smile at the door is worth more than a new sofa. Evenings are free.', 'Ključi, kovčki, sveže rjuhe. Nasmeh na vratih velja več kot nov kavč. Večeri so prosti.', 'Ključi, koferi, čisti lancuni. Osmih na vratima vridi više od novoga kauča. Večeri su slobodne.') },
   bikes: { name: 'Bike hand', at: 'bikes', place: 'Rent-a-Bike', from: 8, to: 17.5, pay: 44, tip: 14, e: 29, text: 'Hand out bikes and helmets, check what comes back. Evenings are free.' },
   dock: { name: L('Dockhand', 'Delo na privezih', 'Mornar na vezu'), at: 'boats', place: L('Moorings', 'Privezi', 'Vezovi'), from: 13.5, to: 19.5, pay: 42, tip: 26, e: 30, text: L('Catch the ropes, tie the yachts, smile at captains who cannot park. Evenings are free.', 'Ujemi vrvi, priveži jahte, nasmehni se kapitanom, ki ne znajo parkirati. Večeri so prosti.', 'Uvati cimu, veži jahtu, nasmij se kapetanu šta ne zna parkirat. Večeri su slobodne.') },
   shop: { name: 'Shop assistant', at: 'bakery', place: 'Village shop', from: 8, to: 14, pay: 34, tip: 0, e: 12, winter: 1, text: 'Shelves, till and deliveries. Low pay, four days in seven, but it is warm.' },
@@ -66,7 +77,7 @@ export const FISH = {
 };
 export const FISH_IDS = Object.keys(FISH);
 export const LEVELS = [0, 14, 40, 85, 150], RANK = ['Beginner', 'Handy', 'Skilled', 'Expert', 'Master'];
-export const BUY = { bikes: { price: 2600, need: ['bikes'], lvl: 3 }, workshop: { price: 2200, need: ['bikes'], lvl: 2 }, konoba: { price: 8500, need: ['waiter', 'cook'], lvl: 4 }, boats: { price: 6400, need: ['dock', 'fisher'], lvl: 3 } };
+export const BUY = { bikes: { price: 2600, need: ['bikes'], lvl: 3 }, workshop: { price: 2200, need: ['bikes'], lvl: 2 }, konoba: { price: 8500, need: ['waiter', 'cook'], lvl: 4 }, bakery: { price: 4200, need: ['baker', 'shop'], lvl: 3 }, apartments: { price: 7600, need: ['host'], lvl: 3 }, boats: { price: 6400, need: ['dock', 'fisher'], lvl: 3 } };
 export const LIVING = { summer: 20, winter: 28, pantry: 14 };   // winter: fresh food from the shop; with a full pantry only the room is paid
 /* ---- the house in winter: firewood, a pantry and things that break. Prepared in September it is an adventure, unprepared it is dangerous. */
 export const HOUSE = { burn: [0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 1, 1], wood: { pre: 4, win: 7 }, food: { pre: 7, win: 11 }, maxWood: 100, maxFood: 45, from: 40, seal: 60, pay: 0 };
@@ -77,12 +88,12 @@ export const FAULTS = {
   shutter: { name: L('A torn shutter', 'Odtrgana polkna', 'Išćupana škura'), text: L('The next storm comes straight into the pantry.', 'Naslednja nevihta pride naravnost v shrambo.', 'Iduća nevera ulazi ravno u smočnicu.'), fix: 60, mat: 12, e: 18 }
 };
 const TROUBLE = { 67: ['Winter boots and a decent coat', 65], 101: ['Dentist on the mainland', 110], 112: ['Bus pass and paperwork for the season', 40] };
-export const BIZ_IDS = ['workshop', 'bikes', 'konoba', 'boats'];
+export const BIZ_IDS = ['workshop', 'bikes', 'bakery', 'konoba', 'apartments', 'boats'];
 /* who comes to the bay: share of arrivals, what one spends, how often each kind walks in */
 export const TIERS = {
-  hiker: { name: L('Hikers and campers', 'Pohodniki in kampisti', 'Planinari i kampisti'), share: 0.46, k: 0.72, w: { bikes: 0.6, konoba: 0.2, boats: 0.08 }, c: '#8fb573', text: L('By bus, with a tent. Many, but careful with money.', 'Z avtobusom in šotorom. Veliko jih je, a pazijo na denar.', 'Autobuson i s tendon. Ima ih puno, ma pazu na šolde.') },
-  car: { name: L('Car and motorbike guests', 'Gostje z avti in motorji', 'Gosti s autima i motorima'), share: 0.34, k: 1.04, w: { bikes: 0.34, konoba: 0.45, boats: 0.5 }, c: '#f0b44c', text: L('Stay for a week, eat out, rent boats.', 'Ostanejo teden dni, jedo zunaj, najamejo čoln.', 'Ostanu šetemanu, jidu vanka, uzmu brod.') },
-  sail: { name: L('Sailors', 'Jadralci', 'Jedriličari'), share: 0.2, k: 1.28, w: { bikes: 0.06, konoba: 0.35, boats: 0.42 }, c: '#4fd3c0', text: L('Arrive in the afternoon, tie up, and want dinner.', 'Pridejo popoldne, se privežejo in želijo večerjo.', 'Dođu popodne, vežu se i oće večeru.') }
+  hiker: { name: L('Hikers and campers', 'Pohodniki in kampisti', 'Planinari i kampisti'), share: 0.46, k: 0.72, w: { bikes: 0.6, konoba: 0.2, boats: 0.08, bakery: 0.5, apartments: 0.15 }, c: '#8fb573', text: L('By bus, with a tent. Many, but careful with money.', 'Z avtobusom in šotorom. Veliko jih je, a pazijo na denar.', 'Autobuson i s tendon. Ima ih puno, ma pazu na šolde.') },
+  car: { name: L('Car and motorbike guests', 'Gostje z avti in motorji', 'Gosti s autima i motorima'), share: 0.34, k: 1.04, w: { bikes: 0.34, konoba: 0.45, boats: 0.5, bakery: 0.4, apartments: 0.7 }, c: '#f0b44c', text: L('Stay for a week, eat out, rent boats.', 'Ostanejo teden dni, jedo zunaj, najamejo čoln.', 'Ostanu šetemanu, jidu vanka, uzmu brod.') },
+  sail: { name: L('Sailors', 'Jadralci', 'Jedriličari'), share: 0.2, k: 1.28, w: { bikes: 0.06, konoba: 0.35, boats: 0.42, bakery: 0.35, apartments: 0.15 }, c: '#4fd3c0', text: L('Arrive in the afternoon, tie up, and want dinner.', 'Pridejo popoldne, se privežejo in želijo večerjo.', 'Dođu popodne, vežu se i oće večeru.') }
 };
 export const VIP_WANT = {
   fish: { t: L('Two fine fish straight from the boat', 'Dve lepi ribi naravnost z barke', 'Dvi lipe ribe ravno s broda'), how: L('Bream, dentex or octopus from your crates', 'Orada, zobatec ali hobotnica iz tvojih kašet', 'Orada, zubatac oli hobotnica iz tvojih kašeta'), give: 1 },
@@ -94,10 +105,7 @@ export const VIP_WANT = {
   clean: { t: L('A tidy Riva', 'Urejena riva', 'Uredna riva'), how: L('Riva and piers above 80%', 'Riva in pomoli nad 80 %', 'Riva i mulovi priko 80 %') }
 };
 const YACHTS = ['Aurora', 'Bella Notte', 'Nordstern', 'Lady Vesna', 'Mistral', 'Octavia'];
-export const PHASE2 = {
-  bakery: { name: 'Bakery & Grocery', text: 'Fresh bread at six in the morning for campers, apartment guests and yacht crews.' },
-  apartments: { name: 'Stone Apartments', text: 'Terraced rooms above the bay with steady summer income.' }
-};
+export const PHASE2 = {};
 export const PRICE = { ferryFee: 30, vanTrip: 90, food: { ferry: 6, van: 4 }, parts: { ferry: 15, van: 10 } };
 export const HAND_WAGE = 45;
 export const PREP = {
@@ -117,7 +125,7 @@ export class Sim {
     this.listeners = [];
     this.s = save || Sim.fresh();
     if (save && !save.me) { this.s.me = Sim.fresh(1).me; this.s.goal += CAREER; }   // saves from before 0.6 keep their businesses
-    if (save && !save.story) { this.s.story = freshStory(); if (this.s.day > 0) this.s.story.seen.push('arrive', 'konoba1', 'bikes1', 'first'); } if (this.s.me.xp.fisher === undefined) this.s.me.xp.fisher = 0; if (this.s.me.xp.dock === undefined) this.s.me.xp.dock = 0; this.s.biz.boats = this.s.biz.boats || { lvl: 0, cond: 90, eng: 84, price: 1 }; if (this.s.vipLast === undefined) Object.assign(this.s, { vip: null, vipLast: this.s.day, sos: 0, moored: 0 }); this.s.fish = this.s.fish || {}; this.s.peka = this.s.peka || 0; { const f = freshStory(), o = this.s.story; for (const k in f) if (o[k] === undefined) o[k] = f[k]; for (const k in f.t) if (o.t[k] === undefined) o.t[k] = f.t[k]; }   // saves from before 0.7 step into the story
+    if (save && !save.story) { this.s.story = freshStory(); if (this.s.day > 0) this.s.story.seen.push('arrive', 'konoba1', 'bikes1', 'first'); } if (this.s.me.xp.fisher === undefined) this.s.me.xp.fisher = 0; if (this.s.me.xp.dock === undefined) this.s.me.xp.dock = 0; if (this.s.me.xp.host === undefined) this.s.me.xp.host = 0; this.s.biz.apartments = this.s.biz.apartments || { lvl: 0, cond: 90, price: 1, stars: 3.6 }; if (this.s.me.xp.baker === undefined) this.s.me.xp.baker = 0; this.s.biz.bakery = this.s.biz.bakery || { lvl: 0, cond: 90, price: 1 }; this.s.biz.boats = this.s.biz.boats || { lvl: 0, cond: 90, eng: 84, price: 1 }; if (this.s.vipLast === undefined) Object.assign(this.s, { vip: null, vipLast: this.s.day, sos: 0, moored: 0 }); this.s.fish = this.s.fish || {}; this.s.peka = this.s.peka || 0; { const f = freshStory(), o = this.s.story; for (const k in f) if (o[k] === undefined) o[k] = f[k]; for (const k in f.t) if (o.t[k] === undefined) o.t[k] = f.t[k]; }   // saves from before 0.7 step into the story
     if (save && this.s.tt === undefined) { const d = this.s.day % YEAR; if (d >= GALE - 3 && d <= 54) this.s.galeOld = this.s.day; } this.s.tt = 1;   // saves from before 1.1.1: the storm moved to the end of September
     if (!save) { this.rollTo(0); this.startDay(true); }
   }
@@ -126,11 +134,13 @@ export class Sim {
     return {
       v: 1, seed: seed || 1, tick: 0, day: 0,
       cash: 280, rep: 3, food: 0, parts: 4,
-      me: { g: null, name: '', energy: 90, will: 80, job: null, xp: { waiter: 0, cook: 0, bikes: 0, shop: 0, fisher: 0, dock: 0 }, off: false, rest: true, friends: true, sick: 0, shifts: 0, played: 0, best: 0 },
+      me: { g: null, name: '', energy: 90, will: 80, job: null, xp: { waiter: 0, cook: 0, bikes: 0, shop: 0, fisher: 0, dock: 0, baker: 0, host: 0 }, off: false, rest: true, friends: true, sick: 0, shifts: 0, played: 0, best: 0 },
       biz: {
         workshop: { lvl: 0, cond: 90 },
         bikes: { lvl: 0, cond: 92, fleet: 82, price: 1 },
         konoba: { lvl: 0, cond: 70, price: 1 },
+        bakery: { lvl: 0, cond: 90, price: 1 },
+        apartments: { lvl: 0, cond: 90, price: 1, stars: 3.6 },
         boats: { lvl: 0, cond: 90, eng: 84, price: 1 }
       },
       riva: 88,
@@ -201,8 +211,8 @@ export class Sim {
   shut(j, d = 0) { const k = this.shutFor(j, d); return k ? { season: JOBS[j].winter ? 'Needs you from November' : 'Closed until May', rota: 'Not on the rota today', sea: L('Nobody goes out in this wind', 'V tem vetru nihče ne gre na morje', 'Po ovon vitru niko ne gre na more'), storm: 'Closed in the storm', bura: 'No rentals in Bura' }[k] : ''; }
   /* ---- people and story ---- */
   get story() { return this.s.story; }
-  scene() { return nextScene(this); }
-  seen(id) { const st = this.s.story; if (!st.seen.includes(id)) st.seen.push(id); st.last = this.s.day; }
+  scene() { return nextScene(this) || eventNow(this); }
+  seen(id) { const st = this.s.story; if (id.startsWith('ev_')) { st.ev = st.ev || {}; st.ev[id.slice(3)] = this.s.day; this.s.today.ev = null; return; } if (!st.seen.includes(id)) st.seen.push(id); st.last = this.s.day; }
   fx(o) { apply(this, o); this.emit('change'); }
   trust(k, n) { trust(this, k, n); }
   chat(k) { const r = chat(this, k); if (r.first) this.checkGoal(); return r; }
@@ -239,7 +249,7 @@ export class Sim {
   toKitchen() { const s = this.s, n = this.crates; if (!n || !this.owned('konoba')) return this.no(L('The crates are empty.', 'Kašete so prazne.', 'Kašete su prazne.')); const p = ((s.fish.hobotnica || 0) + (s.fish.zubatac || 0) + (s.fish.orada || 0)) * 3; s.food = Math.min(this.foodCap(), s.food + n * 2); s.peka += p; s.fish = {}; return this.done('build', p ? `${L('Portions of peka tonight', 'Porcij peke za nocoj', 'Porcija ispod peke za večeras')}: ${s.peka}` : L('The kitchen has fresh fish', 'V kuhinji je sveža riba', 'U kužini je friška riba')); }
   finishSea(r, bias) { const m = this.s.me, got = this.haul(this.units('fisher', r), bias); m.energy = clamp(m.energy - r.energy, 0, 100); m.will = clamp(m.will + 4, 0, 100); m.played++; m.xp.fisher += 1.2 + r.quality * 0.8; this.trust('tonci', 2); this.checkGoal(); return { got, energy: r.energy }; }
   /* errands and fishing on the 3D island: the island sends only a grade, the money is decided here. One paid errand a day. */
-  errand(k, q) { const s = this.s, m = s.me, P = { kolo: 24, gostje: 32, ribe: 26 }[k]; if (!P || s.today.errand) return 0; q = clamp(+q || 0, 0, 1); s.today.errand = k; const pay = round(P * (0.4 + 0.6 * q)); this.earn(pay, 'errand'); m.energy = clamp(m.energy - 12, 0, 100); m.will = clamp(m.will + 2, 0, 100); m.xp.bikes += k === 'kolo' ? 0.4 : 0; this.trust({ kolo: 'iva', gostje: this.summer ? 'iva' : 'marija', ribe: 'ante' }[k], 1 + q); s.stats.errands = (s.stats.errands || 0) + 1; this.checkGoal(); this.emit('change'); return pay; }
+  errand(k, q) { const s = this.s, m = s.me, P = { kolo: 24, gostje: 32, ribe: 26, kruh: 22 }[k]; if (!P || s.today.errand) return 0; q = clamp(+q || 0, 0, 1); s.today.errand = k; const pay = round(P * (0.4 + 0.6 * q)); this.earn(pay, 'errand'); m.energy = clamp(m.energy - 12, 0, 100); m.will = clamp(m.will + 2, 0, 100); m.xp.bikes += k === 'kolo' ? 0.4 : 0; this.trust({ kolo: 'iva', gostje: this.summer ? 'iva' : 'marija', ribe: 'ante', kruh: 'marija' }[k], 1 + q); s.stats.errands = (s.stats.errands || 0) + 1; this.checkGoal(); this.emit('change'); return pay; }
   seaTrip(n, q, list) { const s = this.s, m = s.me; if (s.today.errand || !list.length) return null; s.today.errand = 'ribolov'; const got = this.haul(Math.max(1, round(clamp(n, 0, 20) * 0.6 * (this.boat ? 1.2 : 1))), null, list); m.energy = clamp(m.energy - 14, 0, 100); m.will = clamp(m.will + 4, 0, 100); m.xp.fisher += 0.5 + q * 0.4; this.trust('tonci', 1); this.checkGoal(); this.emit('change'); return got; }
   /* storm duty: every pair of hands on the Riva */
   get duty() { const h = this.hour; return this.wild && h >= 8.5 && h < 19 && !this.s.today.duty && !this.s.me.sick && this.s.me.energy > 12; }
@@ -271,7 +281,7 @@ export class Sim {
   finishWork(res, list) {
     const s = this.s, m = s.me, j = m.job, J = JOBS[j]; if (!j || s.today.worked) return null; const low = m.will < 25 ? 0.8 : 1, was = this.skill(j);
     const fishing = j === 'fisher', base = (fishing && this.boat ? 0 : this.wage(j)) * (this.weather === 'bura' ? 0.6 : 1), got = fishing ? this.haul(this.units(j, res), null, list) : null, w = round(base * low * (res ? 0.75 + 0.4 * res.quality : 1)), t = fishing ? 0 : res ? res.tips : round(this.tipsOf(j) * 0.75 * low), e = res ? res.energy : J.e * this.heat();
-    s.today.worked = 1; if (res) s.today.q = Math.max(s.today.q || 0, res.quality); m.shifts++; if (res) m.played++; m.energy = clamp(m.energy - e, 0, 100); if (res) m.will = clamp(m.will + (res.quality > 0.7 ? 3 : 0), 0, 100); m.xp[j] += res ? 1.2 + res.quality * 0.8 : 1; m.best = Math.max(m.best, w + t); { const k = { waiter: 'ante', cook: 'ante', bikes: 'iva', shop: 'marija', fisher: 'tonci', dock: 'tonci' }[j]; this.trust(k, res ? 0.6 + res.quality * 0.9 : 0.6); }
+    s.today.worked = 1; if (res) s.today.q = Math.max(s.today.q || 0, res.quality); m.shifts++; if (res) m.played++; m.energy = clamp(m.energy - e, 0, 100); if (res) m.will = clamp(m.will + (res.quality > 0.7 ? 3 : 0), 0, 100); m.xp[j] += res ? 1.2 + res.quality * 0.8 : 1; m.best = Math.max(m.best, w + t); { const k = { waiter: 'ante', cook: 'ante', bikes: 'iva', shop: 'marija', baker: 'marija', host: 'kate', fisher: 'tonci', dock: 'tonci' }[j]; this.trust(k, res ? 0.6 + res.quality * 0.9 : 0.6); }
     if (w) this.earn(w, 'work'); if (t) this.earn(t, 'tips'); const up = this.skill(j); if (up > was) this.note(`${J.name}: you are now ${RANK[up - 1].toLowerCase()}. The pay goes up.`, 'good');
     this.checkGoal(); this.emit('paid', { job: j, wage: w, tips: t, got, res, energy: e, up: up > was ? up : 0 }); return { wage: w, tips: t, got, energy: e, up: up > was ? up : 0 };
   }
@@ -357,22 +367,28 @@ export class Sim {
   priceDemand(p) { return p === 0 ? 1.25 : p === 1 ? 1 : 0.5 + 0.1 * this.s.rep; }
   demand(id, k = this.weather, m = this.month) {
     const s = this.s, b = s.biz[id]; if (!b.lvl) return 0;
-    const wx = id === 'boats' ? { sunny: 1, jugo: 0.25, bura: 0, storm: 0 }[k] : id === 'bikes' ? { sunny: 1, jugo: 0.55, bura: 0.08, storm: 0 }[k] : { sunny: 1, jugo: 0.8, bura: 0.4, storm: 0.06 }[k];
-    let d = (id === 'bikes' ? 27 : id === 'boats' ? 15 : 78) * DEMAND[m]; if (id === 'konoba') d += (s.moored || 0) * 0.9;
+    const wx = id === 'boats' ? { sunny: 1, jugo: 0.25, bura: 0, storm: 0 }[k] : id === 'bikes' ? { sunny: 1, jugo: 0.55, bura: 0.08, storm: 0 }[k] : id === 'apartments' ? { sunny: 1, jugo: 0.95, bura: 0.75, storm: 0.4 }[k] : id === 'bakery' ? { sunny: 1, jugo: 0.9, bura: 0.6, storm: 0.1 }[k] : { sunny: 1, jugo: 0.8, bura: 0.4, storm: 0.06 }[k];
+    let d = (id === 'bikes' ? 27 : id === 'boats' ? 15 : id === 'bakery' ? 46 : id === 'apartments' ? 19 * (0.3 + 0.2 * (b.stars || 3.6)) : 78) * DEMAND[m]; if (id === 'bakery') d += 7 + (s.moored || 0) * 0.8; if (id === 'konoba') d += (s.moored || 0) * 0.9;
     if (id === 'konoba') d += 5;                                      // locals, all year
     return d * wx * (0.55 + 0.15 * s.rep) * (0.6 + 0.4 * s.riva / 100) * this.priceDemand(b.price);
   }
   ticket(id) {
-    const b = this.s.biz[id], base = (id === 'bikes' ? BIZ.bikes.rate : id === 'boats' ? BIZ.boats.rate : BIZ.konoba.spend)[Math.max(0, b.lvl - 1)];
-    return base * [0.8, 1, 1.3][b.price];
+    const b = this.s.biz[id], base = (id === 'bikes' ? BIZ.bikes.rate : id === 'boats' ? BIZ.boats.rate : id === 'bakery' ? BIZ.bakery.spend : id === 'apartments' ? BIZ.apartments.rate : BIZ.konoba.spend)[Math.max(0, b.lvl - 1)];
+    return base * [0.8, 1, 1.3][b.price] * (id === 'konoba' && this.baking ? 1.06 : id === 'apartments' && this.baking ? 1.1 : 1);
   }
+  /* our own warm bread on the tables of our own Konoba */
+  get baking() { return this.owned('bakery') && this.s.biz.bakery.cond >= 40; }
+  rooms() { const b = this.s.biz.apartments; return b.lvl ? round(BIZ.apartments.rooms[b.lvl - 1] * (b.cond < 35 ? 0 : b.cond < 60 ? 0.6 : 1)) : 0; }
+  /* what goes over the counter: bread, burek, croissants */
+  shelf() { const n = this.s.today.bread || 0, b = round(n * 0.35), c = round(n * (this.summer ? 0.25 : 0.15)); return [n - b - c, b, c]; }
+  loaves() { const b = this.s.biz.bakery; return b.lvl ? round(BIZ.bakery.loaves[b.lvl - 1] * (b.cond < 35 ? 0 : b.cond < 60 ? 0.6 : 1)) : 0; }
   /* What a guest thinks of the bay, 0..1 each. Shown to the player as is. */
   repParts() {
     const s = this.s, out = [['Bay in good repair', clamp((this.integrity() - 30) / 65, 0, 1)]];
     if (this.owned('bikes')) out.push(['Bikes in good shape', clamp((s.biz.bikes.fleet - 20) / 60, 0, 1)]);
     if (this.owned('boats')) out.push([L('Boats that start', 'Čolni, ki vžgejo', 'Brodi šta upalu'), clamp((s.biz.boats.eng - 20) / 60, 0, 1)]);
     if (this.owned('konoba')) out.push(['Kitchen stocked', s.food > 25 ? 1 : s.food / 25]);
-    const ids = ['bikes', 'konoba', 'boats'].filter((i) => this.owned(i));
+    const ids = ['bikes', 'bakery', 'konoba', 'apartments', 'boats'].filter((i) => this.owned(i));
     out.push(['Fair prices', ids.length ? ids.reduce((a, i) => a + [1, 0.72, 0.25][s.biz[i].price], 0) / ids.length : 0.72]);
     out.push(['Quality of the village', clamp(BIZ_IDS.reduce((a, i) => a + this.lvl(i), 0) / 12, 0.2, 1)]);
     return out;
@@ -492,7 +508,7 @@ export class Sim {
   startDay(first) {
     const s = this.s, k = this.weather;
     s.today = { d: s.day, in: {}, out: {}, bikes: 0, guests: 0, lost: 0, acc: { bikes: this.rnd(), konoba: this.rnd() } };
-    this.newOrder(); s.sos = 0; this.callVip(); if (this.summer && k === 'jugo' && s.day > 9 && this.rnd() < (this.owned('boats') ? 0.55 : 0.3)) s.today.sosAt = 11 + this.rnd() * 4;
+    this.newOrder(); s.sos = 0; this.callVip(); dailyEvent(this); if (this.summer && k === 'jugo' && s.day > 9 && this.rnd() < (this.owned('boats') ? 0.55 : 0.3)) s.today.sosAt = 11 + this.rnd() * 4;
     if (!first && !this.wild && (s.prep.bikes || s.prep.konoba || s.prep.boats || s.prep.riva)) {
       s.prep.bikes = s.prep.konoba = s.prep.boats = s.prep.riva = false;
       this.note('The wind has dropped. Bikes and terrace are out again.');
@@ -525,6 +541,8 @@ export class Sim {
       if (this.owned('bikes')) s.biz.bikes.cond = hit(s.biz.bikes.cond, 0.9, s.prep.bikes);
       if (this.owned('boats')) { s.biz.boats.cond = hit(s.biz.boats.cond, 1.25, s.prep.boats); s.biz.boats.eng = hit(s.biz.boats.eng, 1.1, s.prep.boats); }
       if (this.owned('bikes')) s.biz.bikes.fleet = hit(s.biz.bikes.fleet, 1, s.prep.bikes);
+      if (this.owned('apartments')) s.biz.apartments.cond = hit(s.biz.apartments.cond, 0.8, s.prep.riva);
+      if (this.owned('bakery')) s.biz.bakery.cond = hit(s.biz.bakery.cond, 0.7, s.prep.riva);
       if (this.owned('konoba')) s.biz.konoba.cond = hit(s.biz.konoba.cond, 1.15, s.prep.konoba);
     }
 
@@ -542,6 +560,17 @@ export class Sim {
           const v = this.sell('bikes', 1); this.earn(v, 'bikes'); this.emit('income', { id: 'bikes', v });
         } else t.lost++;
       }
+    }
+    // apartments: keys change hands once a day; every night wears the rooms a little
+    if (this.owned('apartments') && h >= 15 && t.rooms === undefined) {
+      const b = s.biz.apartments, R = this.rooms(), want = Math.floor(this.demand('apartments') * eff + this.rnd()), n = Math.min(R, want); t.rooms = n; t.lost += Math.min(4, Math.max(0, want - R));
+      if (n) { const v = this.sell('apartments', n); s.stats.nights = (s.stats.nights || 0) + n; b.cond = Math.max(0, b.cond - 1.1 * n / R); this.earn(v, 'apartments'); this.emit('income', { id: 'apartments', v }); }
+      const goal = clamp(1.6 + b.cond / 100 * 2.2 + [0.6, 0.3, -0.35][b.price] + (this.baking ? 0.35 : 0) + (s.me.job === 'host' && t.q ? t.q * 0.7 : 0), 1, 5); b.stars = clamp((b.stars || 3.6) + (goal - (b.stars || 3.6)) * 0.12, 1, 5);
+    }
+    // bakery: everything is sold before noon
+    if (this.owned('bakery') && h >= 6 && h < 11) {
+      t.acc.bakery = (t.acc.bakery || 0) + this.demand('bakery') * eff / 10.1; const want = Math.floor(t.acc.bakery);
+      if (want >= 2) { t.acc.bakery -= want; const n = Math.max(0, Math.min(want, this.loaves() - (t.bread || 0))); if (n) { t.bread = (t.bread || 0) + n; s.stats.bread = (s.stats.bread || 0) + n; const v = this.sell('bakery', n); this.earn(v, 'bakery'); this.emit('income', { id: 'bakery', v }); } t.lost += (want - n) * 0.5; }
     }
     // tavern: a light lunch, a full evening
     if (this.owned('konoba') && ((h >= 12 && h < 14.5) || (h >= 18 && h < 23))) {
@@ -642,7 +671,7 @@ export class Sim {
   goal() { return GOALS[this.s.goal]; }
 }
 
-export const JOB_NAME = { engines: L('Boat engines', 'Motorji čolnov', 'Motori od brodi'), boats: L('Berths and slip', 'Privezi in splav', 'Vezovi i škver'), fleet: 'Bike service', riva: 'Riva and piers', workshop: 'The Workshop', bikes: 'Bike shop', konoba: 'Local Konoba' };
+export const JOB_NAME = { engines: L('Boat engines', 'Motorji čolnov', 'Motori od brodi'), boats: L('Berths and slip', 'Privezi in splav', 'Vezovi i škver'), fleet: 'Bike service', riva: 'Riva and piers', workshop: 'The Workshop', bikes: 'Bike shop', konoba: 'Local Konoba', bakery: L('The bakery', 'Pekarna', 'Pekara'), apartments: L('The apartments', 'Apartmaji', 'Apartmani') };
 
 export const CAREER = 9;   // goals before the first business
 export const GOALS = [
@@ -666,5 +695,8 @@ export const GOALS = [
   { t: 'Grow the Konoba to level 4', d: 'Yacht crews want a proper terrace.', open: 'konoba', reward: 1500, test: (g) => g.lvl('konoba') >= 4 },
   { t: 'Reach 4.5 stars', d: 'Make this the best bay on the coast.', open: 'rep', reward: 2500, test: (g) => g.s.rep >= 4.5 },
   { t: L('Take over the moorings', 'Prevzemi priveze', 'Uzmi vezove'), d: L('Boats by day, yachts by night, trouble in between.', 'Podnevi čolni, ponoči jahte, vmes težave.', 'Po danu brodi, po noći jahte, a izmeđ nevoje.'), open: 'boats', reward: 800, test: (g) => g.owned('boats') },
-  { t: L('Make a superyacht happy', 'Zadovolji goste s superjahte', 'Učini gospodu s jahte sritnon'), d: L('Three wishes, one day. All three.', 'Tri želje, en dan. Vse tri.', 'Tri želje, jedan dan. Sve tri.'), open: 'vip', reward: 500, test: (g) => (g.s.stats.vips || 0) > 0 }
+  { t: L('Make a superyacht happy', 'Zadovolji goste s superjahte', 'Učini gospodu s jahte sritnon'), d: L('Three wishes, one day. All three.', 'Tri želje, en dan. Vse tri.', 'Tri želje, jedan dan. Sve tri.'), open: 'vip', reward: 500, test: (g) => (g.s.stats.vips || 0) > 0 },
+  { t: L('Take over the bakery', 'Prevzemi pekarno', 'Uzmi pekaru'), d: L('Marija gets up at three. She would not mind sleeping until six.', 'Marija vstaja ob treh. Nič ne bi imela proti, če bi spala do šestih.', 'Marija se diže u tri. Ne bi joj bilo krivo spavat do šest.'), open: 'bakery', reward: 600, test: (g) => g.owned('bakery') },
+  { t: L('Open your own apartments', 'Odpri svoje apartmaje', 'Otvori svoje apartmane'), d: L('Kate has rooms, but no more patience for keys.', 'Kate ima sobe, potrpljenja za ključe pa nič več.', 'Kate ima kamare, ali više nema strpljenja za ključe.'), open: 'apartments', reward: 900, test: (g) => g.owned('apartments') },
+  { t: L('Reach 4.5 stars in the apartments', 'Apartmaji z oceno 4,5', 'Apartmani s ocjenon 4,5'), d: L('Clean rooms, fair prices, warm bread for breakfast.', 'Čiste sobe, poštene cene in topel kruh za zajtrk.', 'Čiste kamare, poštene cijene i vrući kruv za marendu.'), open: 'apartments', reward: 1200, test: (g) => g.owned('apartments') && g.s.biz.apartments.stars >= 4.5 }
 ];
