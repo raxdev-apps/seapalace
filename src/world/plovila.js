@@ -88,6 +88,25 @@ export function konzola({ malo = false, trupB = 0xaab1b5, pas = 0, tenda = 0 } =
   return zakljuci(b, g);
 }
 
+/* TENDER MEGAJAHTE, 8,2 m: oster biseren trup s temnim pasom in zeleno črto, tikov krov, vetrobran v loku, klop v obliki črke U, poganja ga vodni curek, zato zadaj ni motorja */
+export function tender({ malo = false, trupB = 0xeef0ee, pas = 0x17303c, val = 0x1f8f8b, usnje = 0xe8dcc4 } = {}) {
+  const b = new Bag(), g = new Bag(), cev = cevi(b, malo ? 4 : 8), h = trup(b, { L: 8.2, W: 2.5, H: 1.08, sheer: 0.20, nag: 0.35, krma: 0.90, poln: 2.7, dno: 0.70, ostro: 1.5, D: 0.45, n: malo ? 14 : 34, krov: null, kn: 0.02, pas: (p, k) => (k < 0.10 ? 0x23465c : k > 0.58 && k < 0.90 ? pas : k >= 0.50 && k <= 0.58 ? val : trupB) }), U = niz(malo ? 16 : 40, (t) => mx(-1, 0.999, t)), R = (u, x, y) => { const p = h.rob(u); return V(p.x * x, p.y + y, p.z); };
+  for (const e of [-1, 1]) { ploskev(b, U.map((u) => [R(u, e * 1.015, -0.03), R(u, e * 1.0, 0.05), R(u, e * 0.86, 0.06), R(u, e * 0.82, 0.03)]), (p) => TI, [0, 1, 0]); ploskev(b, U.filter((u) => u < 0.42).map((u) => [R(u, e * 0.82, 0.03), V(e * h.rob(u).x * 0.80, 0.46, h.rob(u).z)]), () => 0xf1ece0, [-e, 0, 0]); for (const u of [-0.7, 0.05, 0.55]) { const p = R(u, e * 0.92, 0.09); b.box(0.05, 0.05, 0.22, p.x, p.y, p.z, ID, AL); } }
+  /* tla kokpita in sprednja paluba, tik s svetlimi fugami */
+  ploskev(b, U.filter((u) => u < 0.44).map((u) => { const p = h.rob(u); return [-1, 0, 1].map((x) => V(p.x * 0.8 * x, 0.46, p.z)); }), () => TI, [0, 1, 0]); ploskev(b, U.filter((u) => u > 0.38).map((u) => { const p = h.rob(u); return [-1, -0.5, 0, 0.5, 1].map((x) => V(p.x * 0.84 * x, p.y + 0.03 + 0.05 * (1 - x * x), p.z)); }), () => TI, [0, 1, 0]); { const q = R(0.4, 0.82, 0), z = q.z; ploskev(b, [[V(-q.x, 0.46, z), V(0, 0.46, z), V(q.x, 0.46, z)], [V(-q.x, q.y + 0.05, z), V(0, q.y + 0.09, z), V(q.x, q.y + 0.05, z)]], () => 0xf1ece0, [0, 0, -1]); }
+  if (!malo) { for (let i = -4; i <= 4; i++) b.box(0.012, 0.006, 4.2, i * 0.18, 0.462, -1.5, ID, 0x5d3a20); for (let i = -2; i <= 2; i++) b.box(0.012, 0.006, 1.5 - Math.abs(i) * 0.24, i * 0.2, 1.33, 2.6 - Math.abs(i) * 0.12, ID, 0x5d3a20); }
+  /* krma s kopalno ploščadjo in ležiščem */
+  b.box(2.0, 0.12, 0.7, 0, 0.26, -4.35, ID, TI); b.box(1.9, 0.10, 0.62, 0, 0.17, -4.33, ID, trupB); b.box(1.95, 0.55, 1.0, 0, 0.46, -3.45, ID, trupB); b.box(1.8, 0.12, 0.9, 0, 1.01, -3.45, ID, usnje);
+  /* klop v obliki črke U in mizica */
+  b.box(1.9, 0.36, 0.5, 0, 0.46, -2.65, ID, usnje); b.box(1.9, 0.42, 0.12, 0, 0.80, -2.92, ID, usnje); for (const e of [-1, 1]) { b.box(0.45, 0.36, 1.2, e * 0.73, 0.46, -1.85, ID, usnje); b.box(0.10, 0.34, 1.2, e * 0.95, 0.80, -1.85, ID, usnje); } b.box(0.55, 0.05, 0.6, 0, 0.98, -1.75, ID, 0xc07a3c); cev(V(0, 0.46, -1.75), V(0, 0.98, -1.75), 0.045, AL);
+  /* krmilni pult, sedeža in vetrobran v loku */
+  b.box(1.35, 0.62, 0.55, 0, 0.46, 0.85, ID, trupB); b.box(1.30, 0.22, 0.34, 0, 1.06, 0.78, ID, 0x242b30); b.add(new THREE.TorusGeometry(0.18, 0.02, 5, malo ? 8 : 18).rotateX(-0.7), M(0.0, 1.20, 0.50), 0x1c2226); for (const x of [-0.36, 0.36]) { b.box(0.52, 0.48, 0.48, x, 0.46, -0.52, ID, 0x59636a); b.box(0.52, 0.12, 0.48, x, 0.92, -0.52, ID, usnje); b.box(0.52, 0.52, 0.12, x, 1.02, -0.78, ID, usnje); }
+  { const o = niz(malo ? 6 : 16, (t) => (t - 0.5) * 2.5), T = (y, r, z) => o.map((a) => V(Math.sin(a) * r, y - (1 - Math.cos(a)) * 0.12, z + (Math.cos(a) - 1) * 0.95)); const a = T(1.28, 1.00, 1.55), c = T(1.86, 0.90, 1.12); ploskev(g, [a, a.map((p, i) => p.clone().lerp(c[i], 0.5).add(V(0, 0.02, 0.04))), c], () => 0x2a4048, [0, 0.4, 1]); for (let i = 1; i < c.length; i++) { cev(c[i - 1], c[i], 0.018, AL); cev(a[i - 1], a[i], 0.02, AL); } }
+  b.luci = [[1.0, 0.95, -2.6], [-1.0, 0.95, -2.6], [0, 0.42, -4.6]];
+  ploskev(b, U.map((u) => { const p = h.tc(u, -1); return [-1, 0, 1].map((x) => V(p.x * x, p.y - (x ? 0 : 0.06), p.z)); }), () => 0x23465c, [0, -1, 0]);
+  return zakljuci(b, g);
+}
+
 /* GUMENJAK, 4,8 m: napihnjena trupa z dvignjenim premcem, svetla črta, konzola, klop, motor */
 export function gumenjak({ malo = false, c = 0xd0202a } = {}) {
   const b = new Bag(), g = new Bag(), cev = cevi(b, malo ? 4 : 7), r = 0.25, n = malo ? 12 : 30, m = malo ? 6 : 12, os = (t) => { const a = Math.abs(t), e = Math.sign(t), k = gl(0.45, 1, a); return a < 0.55 ? V(e * 0.72, 0.36 + 0.02 * a, mx(-2.3, 0.75, a / 0.55)) : V(e * 0.72 * Math.cos(cl((a - 0.55) / 0.45, 0, 1) * Math.PI / 2) ** 0.75, 0.37 + 0.30 * k * k, 0.75 + 1.45 * Math.sin(cl((a - 0.55) / 0.45, 0, 1) * Math.PI / 2)); };
