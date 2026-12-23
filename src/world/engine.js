@@ -10,7 +10,7 @@ import { createPost, createMirror } from './post.js';
 import { buildVillage, layout, SITES, SC, palace } from './village.js';
 import { createFlora, wind } from './flora.js';
 import { createLife } from './life.js';
-import { Bag, ID, rng } from './geo.js';
+import { createIsle } from './isle.js';
 
 const C = (h) => new THREE.Color(h);
 const WX = {
@@ -52,7 +52,7 @@ export async function createEngine(el, quality, base, onStep) {
   const scene = new THREE.Scene(); scene.fog = new THREE.FogExp2(0xbcdcf0, 0.0036);
   const cam = new THREE.PerspectiveCamera(42, 1, 2, 3200);
   const ctl = new OrbitControls(cam, renderer.domElement);
-  Object.assign(ctl, { enableDamping: true, dampingFactor: 0.08, minDistance: 14, maxDistance: 620, maxPolarAngle: 1.47, minPolarAngle: 0.12, rotateSpeed: 0.55, zoomSpeed: 0.8, panSpeed: 0.9, screenSpacePanning: false });
+  Object.assign(ctl, { enableDamping: true, dampingFactor: 0.08, minDistance: 14, maxDistance: 27000, maxPolarAngle: 1.47, minPolarAngle: 0.12, rotateSpeed: 0.55, zoomSpeed: 0.8, panSpeed: 0.9, screenSpacePanning: false });
 
   const hemi = new THREE.HemisphereLight(0xffffff, 0x777777, 0.8), sun = new THREE.DirectionalLight(0xffffff, 1.4);
   sun.castShadow = Q.sh > 0; if (Q.sh) sun.shadow.mapSize.set(Q.sh, Q.sh);
@@ -69,10 +69,7 @@ export async function createEngine(el, quality, base, onStep) {
   const fauna = createFauna(scene, village.mats.misc, water, rip, life, quality === 'low');
   const surf = []; village.coast.forEach(([x, z], i) => { if (i > 2 && i < village.coast.length - 3) { const [nx, nz] = village.sea(i); surf.push([x + nx * 0.3, z + nz * 0.3, nx, nz]); } });
   const spray = createSpray(surf, village.tex.glow, quality === 'low' ? 500 : 3600), smoke = createSmoke(village.chimneys, village.tex.glow); scene.add(spray.mesh, smoke.mesh); let win = 0, wet = 0;
-  { // far islands on the horizon
-    const b = new Bag(), r = rng(4); for (const [x, z, s] of [[-1500, 900, 420], [-700, 1500, 500], [200, 1700, 520], [1100, 1500, 480], [-2000, 200, 380]]) for (let i = 0; i < 4; i++) { const g = new THREE.IcosahedronGeometry(1, 2); g.scale(s * (0.5 + r() * 0.6), 26 + r() * 52, s * 0.4); b.add(g, ID.clone().setPosition(x + (r() - 0.5) * s * 2.1, -8, z + (r() - 0.5) * 120), 0x5f7763); }
-    const m = b.mesh(new THREE.MeshLambertMaterial({ vertexColors: true }), false, false); scene.add(m);
-  }
+  const land = createIsle(scene, TX, water, flora, quality, village.tex.glow);
 
   sun.shadow.intensity = 0.94;
   const cur = { ...WX.sunny, top: WX.sunny.top.clone(), hor: WX.sunny.hor.clone(), sh: WX.sunny.sh.clone(), dp: WX.sunny.dp.clone(), vel: new THREE.Vector3(0, -30, -4), dir: new THREE.Vector2(0.6, -0.6) };
@@ -85,7 +82,7 @@ export async function createEngine(el, quality, base, onStep) {
     cam.aspect = W / H; cam.fov = W < H ? 56 : 42; cam.updateProjectionMatrix();
   }
   const HOME = () => (W < H ? { p: [42, 112, 104], t: [26, 0, -26] } : { p: [30, 66, 74], t: [10, 0, -34] });
-  function home(snap, dur = 1.1) { out = false; fol = null; near(false); const h = HOME(); go(new THREE.Vector3(...h.p), new THREE.Vector3(...h.t), snap ? 0 : dur); }
+  function home(snap, dur = 1.1) { if (!snap && away()) dur = Math.max(dur, 2.2); out = false; fol = null; near(false); const h = HOME(); go(new THREE.Vector3(...h.p), new THREE.Vector3(...h.t), snap ? 0 : dur); }
   function go(p, t, dur) { if (!dur) { cam.position.copy(p); ctl.target.copy(t); ctl.update(); tween = null; } else tween = { p0: cam.position.clone(), t0: ctl.target.clone(), p, t, k: 0, d: dur }; }
   /* fixed camera flights for the speed test */
   const FLY = [[[200, 230, 260], [40, 60, 90], [-40, 0, -50]], [[70, 26, 40], [-70, 22, 30], [0, 2, -30]], [[-8, 9, -16], [-44, 8, -4], [-20, 2, -34]], [[60, 40, 70], [-20, 26, 50], [0, 0, -30]], [[30, 14, -26], [-20, 12, -22], [-14, 3, 30]]];
@@ -105,10 +102,18 @@ export async function createEngine(el, quality, base, onStep) {
     if (sheet) { if (portrait) { t.y -= 6.6; p.y -= 2; } else { const side = new THREE.Vector3(dir.z, 0, -dir.x).normalize().multiplyScalar(5); t.add(side); p.add(side); } }
     go(p, t, 0.9);
   }
+  /* the whole island: like a map, one finger or the left button moves it once you are above the roofs */
+  const flat = (x, z) => { const y = height(x, z); return y > 0 ? y : 0; }, away = () => ctl.target.x < -300 || ctl.target.x > 170 || ctl.target.z < -170 || ctl.target.z > 130 || cam.position.distanceTo(ctl.target) > 700;
+  function goPlace(k) { const p = land.places[k]; fol = null; near(false); if (!p || k === 'zaliv') return home(false, 2.4); const t = new THREE.Vector3(p.x, flat(p.x, p.z), p.z), R = p.r * (W < H ? 1.5 : 1), far = cam.position.distanceTo(t); go(t.clone().add(new THREE.Vector3(R * 0.12, R * 0.92, R * 0.72)), t, Math.min(3.4, 1.4 + far / 4000)); }
+  function wholeIsle() { fol = null; near(false); const tall = W < H; go(tall ? new THREE.Vector3(6200, 23000, -1500) : new THREE.Vector3(-5900, 13500, 5700), tall ? new THREE.Vector3(-4700, 0, -1900) : new THREE.Vector3(-5900, 0, -2500), 2.6); }
+  let mapLike = null; function hands() { const m = !close && cam.position.y > 150; if (m === mapLike) return; mapLike = m; ctl.mouseButtons = { LEFT: m ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: m ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN }; ctl.touches = { ONE: m ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE, TWO: m ? THREE.TOUCH.DOLLY_ROTATE : THREE.TOUCH.DOLLY_PAN }; }
+  let depthL = 0; function depth() { // clip planes and haze grow with the height of the view
+    const l = close ? 1 : Math.max(cam.position.distanceTo(ctl.target), cam.position.y); if (Math.abs(l - depthL) > depthL * 0.12 + 1) { depthL = l; cam.near = close ? 0.6 : Math.max(2, l / 60); cam.far = Math.max(9000, l * 5); cam.updateProjectionMatrix(); }
+    const k = Math.min(1, 420 / l, 0.65 / (scene.fog.density * l)); scene.fog.density *= k; water.U.uFogDensity.value *= k; water.U.uFar.value = Math.max(1, l / 420); }
   ctl.addEventListener('start', () => { tween = null; });
   /* close views: follow a person, stand by the workplace, meet the two characters */
   let fol = null, close = false, gone = 0, onGone = null; const fp = new THREE.Vector3(), fd = new THREE.Vector3();
-  function near(on) { close = on; ctl.minDistance = on ? 3.4 : 14; const n = on ? 0.6 : 2; if (cam.near !== n) { cam.near = n; cam.updateProjectionMatrix(); } }
+  function near(on) { close = on; ctl.minDistance = on ? 3.4 : 14; depthL = -9; }
   function followPerson(key) { fol = key; if (!key) { near(false); return; } near(true); const i = life.P.find(key); if (i < 0) return; if (/^(old|kate|tonci|jure|cook|clerk|smith|mech|ane)$/.test(key)) { const q = new THREE.Vector3().fromArray(life.P.pos, i * 3), a = life.P.dir[i] + (key === 'kate' ? 0.42 : 0.5), R = W < H ? 4.6 : 3.6; q.y += W < H ? -0.55 : -0.12; go(q.clone().add(new THREE.Vector3(Math.sin(a) * R, key === 'kate' ? 0.75 : 1.0, Math.cos(a) * R)), q, 0.9); return; } const p = new THREE.Vector3().fromArray(life.P.pos, i * 3), d = (key[0] === 'b' ? new THREE.Vector3(-1, 0, 0.6) : cam.position.clone().sub(ctl.target)).setY(0).normalize().multiplyScalar(W < H ? 7.5 : 8.5); go(p.clone().add(d).add(new THREE.Vector3(0, 4.2, 0)), p.clone().setY(p.y - (W < H ? 0.5 : 0)), 0.9); }
   function follow(dt) { if (!fol) return; const i = life.P.find(fol); if (i < 0) { if ((gone += dt) > 1.2) { gone = 0; onGone && onGone(); } return; } gone = 0; fp.fromArray(life.P.pos, i * 3); if (W < H) fp.y -= 0.5; else if (/^(old|kate|tonci|jure|cook|clerk|smith|mech|ane)$/.test(fol)) fp.y -= 0.12; if (tween) { fd.copy(fp).sub(tween.t); if (fd.length() < 12) { tween.t.add(fd); tween.p.add(fd); } return; } fd.copy(fp).sub(ctl.target); if (fd.length() > 14) { ctl.target.copy(fp); cam.position.add(fd); return; } fd.multiplyScalar(1 - Math.exp(-dt * 5)); ctl.target.add(fd); cam.position.add(fd); }
   function workView(job) { fol = null; near(true); const p = life.PLACES[job], c = p.spots.reduce((a, q) => { a.x += q.x / p.spots.length; a.z += q.z / p.spots.length; return a; }, { x: 0, z: 0 }), a = p.ry + (job === 'cook' || p.back ? Math.PI : 0) + (job === 'cook' ? 0.1 : job === 'bikes' ? 0.06 : 0.25), tall = W < H, R = job === 'cook' ? (tall ? 6.6 : 5.6) : job === 'baker' || job === 'host' ? (tall ? 8.8 : 6.6) : tall ? (job === 'dock' ? 26 : job === 'waiter' ? 12 : p.sea ? 11 : 14.2) : p.back ? 9.6 : p.sea ? 7.6 : 9.5, up = job === 'dock' ? (tall ? 2 : 1.55) : job === 'cook' ? 0.62 : job === 'baker' || job === 'host' ? 0.7 : job === 'waiter' ? 1.05 : p.sea ? 0.5 : 0.85; if (job === 'dock') { c.x += Math.sin(p.ry) * 2; c.z += Math.cos(p.ry) * 2; } const t = new THREE.Vector3(c.x, p.y + 0.5, c.z); go(t.clone().add(new THREE.Vector3(Math.sin(a), up, Math.cos(a)).normalize().multiplyScalar(R)), t, 1.2); }
@@ -191,15 +196,16 @@ export async function createEngine(el, quality, base, onStep) {
       const N = PATH.length, u = (v.tt || 0) / 96 * N, i = Math.floor(u) % N, f = u % 1, at = (e) => { for (let k = 0; k < 3; k++) { const [p0, p1, p2, p3] = [N - 1, 0, 1, 2].map((o) => PATH[(i + o) % N][e][k]); TP[e].setComponent(k, 0.5 * (2 * p1 + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (3 * p1 - p0 - 3 * p2 + p3) * f * f * f)); } }; at(0); at(1);
       const e = 1 - Math.pow(1 - Math.min(1, (v.tt || 0) / 9), 4); if (e < 1) { TP[0].lerpVectors(tmp.set(-26, 5, 190), TP[0], e); TP[1].lerpVectors(tmp.set(6, 14, -40), TP[1], e); }
       par.x += ((v.px || 0) - par.x) * Math.min(1, dt * 1.6); par.y += ((v.py || 0) - par.y) * Math.min(1, dt * 1.6); if (W < H) { fp.copy(TP[0]).sub(TP[1]).multiplyScalar(0.1); TP[0].add(fp); } cam.position.copy(TP[0]); cam.position.x += par.x * 2.4; cam.position.y -= par.y * 1.6; ctl.target.copy(TP[1]); }
-    ctl.target.x = Math.max(-270, Math.min(140, ctl.target.x)); ctl.target.z = Math.max(-150, Math.min(110, ctl.target.z)); ctl.target.y = Math.max(-5, Math.min(12, ctl.target.y));
-    ctl.update(); { const fl = close ? Math.max(1.1, height(cam.position.x, cam.position.z) + 1.1) : Math.max(2.5, height(cam.position.x, cam.position.z) + 4); if (cam.position.y < fl) cam.position.y = fl; }
+    ctl.target.x = Math.max(-15300, Math.min(3200, ctl.target.x)); ctl.target.z = Math.max(-5450, Math.min(1500, ctl.target.z)); hands();
+    if (!away()) ctl.target.y = Math.max(-5, Math.min(12, ctl.target.y)); else if (!tween) { const dy = (flat(ctl.target.x, ctl.target.z) - ctl.target.y) * (1 - Math.exp(-dt * 4)); ctl.target.y += dy; cam.position.y += dy; }
+    ctl.update(); { const fl = close ? Math.max(1.1, height(cam.position.x, cam.position.z) + 1.1) : Math.max(2.5, height(cam.position.x, cam.position.z) + 4); if (cam.position.y < fl) cam.position.y = fl; } depth(); land.update(dt, cam, ctl.target, renderer.domElement.height, Math.min(1.3, Math.max(L.lamp, cur.cover * 0.95 - 0.35)) * (v.hour > 6.6 && v.hour < 18 ? 0 : 1), cam.fov);
     if (Q.sh && (frame % (touch && !Q.ultra ? Math.max(2, Q.every) : Q.every) === 0 || !sun.shadow.map)) renderer.shadowMap.needsUpdate = true;
     void sinceSun;
   }
   /* far away, small things (people, tables, crates, dogs) are left out of the reflection and the shadow map; nobody can see them there */
   const touch = matchMedia('(pointer:coarse)').matches, small = []; scene.traverse((m) => { if (!m.isInstancedMesh || !m.castShadow || m.boundingSphere) return; m.geometry.computeBoundingSphere(); if (m.geometry.boundingSphere.radius < 1.7) small.push(m); }); if (village.misc) small.push(village.misc);
   let far = false; const tiny = small.filter((m) => m !== village.misc);
-  const hidden = [water.mesh, sky.mesh, rain.mesh, spray.mesh, smoke.mesh, ...life.overlays, ...fauna.overlays, ...village.overlays], hiddenFar = [...hidden, ...small]; let mirOn = 0, simT = 0;
+  const hidden = [water.mesh, land.group, sky.mesh, rain.mesh, spray.mesh, smoke.mesh, ...life.overlays, ...fauna.overlays, ...village.overlays], hiddenFar = [...hidden, ...small]; let mirOn = 0, simT = 0;
   function render() {
     rip.step(simT); simT = 0; { const f = cam.position.distanceTo(ctl.target) > 95; if (f !== far) { far = f; for (const m of tiny) m.castShadow = !f; } }
     if (mirror) { const calm = useMir && cur.wave < 0.7 && cam.position.y < 130; mirOn = calm ? Math.max(0, 1 - Math.max(0, cam.position.y - 90) / 40) : 0; water.U.uMir.value = mirOn; if (mirOn > 0.02) { if (!touch || Q.ultra || frame % 2 || !mirror.used) mirror.render(scene, cam, cam.position.y > 30 ? hiddenFar : hidden); mirror.used = true; } }
@@ -210,6 +216,6 @@ export async function createEngine(el, quality, base, onStep) {
   function project(id, out) { tmp.copy(pinPos[id]).project(cam); out.x = (tmp.x * 0.5 + 0.5) * W; out.y = (0.5 - tmp.y * 0.5) * H; out.on = tmp.z < 1 && tmp.x > -1.1 && tmp.x < 1.1 && tmp.y > -1.1 && tmp.y < 1.15; return out; }
 
   function projectAt(x, y, z, o) { tmp.set(x, y, z).project(cam); o.x = (tmp.x * 0.5 + 0.5) * W; o.y = (0.5 - tmp.y * 0.5) * H; o.on = tmp.z < 1 && Math.abs(tmp.x) < 1.05 && Math.abs(tmp.y) < 1.05; return o; }
-  resize(); addEventListener('resize', resize); home(true); if (Q.sh) { renderer.shadowMap.needsUpdate = true; }
-  return { life, rip, fauna, followPerson, workView, stageView, arriveView, lookPalace, projectAt, get following() { return fol; }, dist: () => cam.position.distanceTo(ctl.target), set onPerson(f) { onPerson = f; }, set onGone(f) { onGone = f; }, set onHeavy(f) { onHeavy = f; }, fly, lookOut, gpu: () => { try { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER); } catch (e) { return 'unknown'; } }, update, render, resize, focus, lookRaw, seaAt, home, project, adapt, renderer, scene, cam, ctl, set onPick(f) { onPick = f; }, set onBolt(f) { onBolt = f; }, get scale() { return scaleDown; }, get fx() { return [useMir && 'mirror', usePost && 'bloom', Q.sh && 'shadows'].filter(Boolean).join(', ') || 'basic'; }, calls: () => { const i = renderer.info; i.autoReset = false; i.reset(); renderer.shadowMap.needsUpdate = Q.sh > 0; render(); const r = [i.render.calls, i.render.triangles]; i.autoReset = true; return r; }, cur };
+  resize(); addEventListener('resize', resize); home(true); land.warm(cam); if (Q.sh) { renderer.shadowMap.needsUpdate = true; }
+  return { land, site: (id) => !!SITES[id], high: () => !close && (away() || cam.position.distanceTo(ctl.target) > 430), goPlace, wholeIsle, away, life, rip, fauna, followPerson, workView, stageView, arriveView, lookPalace, projectAt, get following() { return fol; }, dist: () => cam.position.distanceTo(ctl.target), set onPerson(f) { onPerson = f; }, set onGone(f) { onGone = f; }, set onHeavy(f) { onHeavy = f; }, fly, lookOut, gpu: () => { try { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER); } catch (e) { return 'unknown'; } }, update, render, resize, focus, lookRaw, seaAt, home, project, adapt, renderer, scene, cam, ctl, set onPick(f) { onPick = f; }, set onBolt(f) { onBolt = f; }, get scale() { return scaleDown; }, get fx() { return [useMir && 'mirror', usePost && 'bloom', Q.sh && 'shadows'].filter(Boolean).join(', ') || 'basic'; }, calls: () => { const i = renderer.info; i.autoReset = false; i.reset(); renderer.shadowMap.needsUpdate = Q.sh > 0; render(); const r = [i.render.calls, i.render.triangles]; i.autoReset = true; return r; }, cur };
 }

@@ -3,6 +3,7 @@
    Everything here is in linear light; tone mapping comes last. */
 import * as THREE from 'three';
 import { MAP, height } from './terrain.js';
+import { glsl, isle } from './isledata.js';
 import { rng } from './geo.js';
 import { AREA } from './ripples.js';
 
@@ -15,17 +16,17 @@ export const SEA = { // six amplitudes, foam, ripple strength, wind drift
   bura: { a: [0.08, 0.16, 0.34, 0.30, 0.18, 0.09], foam: 1.0, rip: 1.0 },
   storm: { a: [1.05, 0.78, 0.5, 0.28, 0.15, 0.08], foam: 1.15, rip: 0.95 }
 };
-const COMMON = `
+const COMMON = () => glsl() + `
   uniform float uA[6], uP[6];
   const vec2 K[6]=vec2[6](${W.map((w) => `vec2(${w.kx.toFixed(5)},${w.kz.toFixed(5)})`).join(',')});
   uniform sampler2D uDepth,uDepthF;
-  float metres(vec2 p){ vec4 a=${v4(MAP.shore)}, b=${v4(MAP.far)}; vec2 u=(p-a.xy)/a.zw, f=(p-b.xy)/b.zw; vec2 e=min(u,1.-u), g=min(f,1.-f);
-    float d=mix(20.,texture2D(uDepthF,f).r*20.,smoothstep(0.,.04,min(g.x,g.y))); return mix(d,texture2D(uDepth,u).r*20.,smoothstep(0.,.02,min(e.x,e.y))); }
+  float metres(vec2 p){ float bw=bayW(p), di=texture2D(iA,iuv(p)).b*20.; if(bw<=0.) return di; vec4 a=${v4(MAP.shore)}, b=${v4(MAP.far)}; vec2 u=(p-a.xy)/a.zw, f=(p-b.xy)/b.zw; vec2 e=min(u,1.-u), g=min(f,1.-f);
+    float d=mix(20.,texture2D(uDepthF,f).r*20.,smoothstep(0.,.04,min(g.x,g.y))); return mix(di,mix(d,texture2D(uDepth,u).r*20.,smoothstep(0.,.02,min(e.x,e.y))),bw); }
   float open(vec2 p){ return .30+.70*smoothstep(-30.,170.,p.y-p.x*.25); }   // the inner bay is sheltered
   float shoal(float d){ return smoothstep(.1,4.5,d); }`;
 
 /* tileable ripple normals (rg), height (b) and foam cells (a) */
-function rippleTexture(n, q0) {
+export function rippleTexture(n, q0) {
   const r = rng(91), H = new Float32Array(n * n), waves = []; for (let i = 0; i < 46; i++) { const a = i * 2.39996 + r() * 0.5, f = 5 + Math.pow(r(), 1.3) * 25, x = Math.round(Math.cos(a) * f), y = Math.round(Math.sin(a) * f); if (x || y) waves.push([x, y, r() * 6.283, 1 / Math.pow(Math.hypot(x, y), 1.3)]); }
   const S = Float32Array.from({ length: n }, (_, i) => Math.sin(i / n * 6.283185)); const at = (i) => S[((i % n) + n) % n];
   for (const [x, y, p, a] of waves) { const o = Math.round(p / 6.283 * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) H[j * n + i] += at(i * x + j * y + o) * a; }
@@ -46,19 +47,19 @@ export function createWater(T, q) {
     uA: { value: amp }, uP: { value: phase }, uTime: { value: 0 }, uFoam: { value: 0 }, uRip: { value: 0.4 }, uWind: { value: new THREE.Vector2(-0.7, -0.7) }, uGlow: { value: 0 },
     uSunDir: { value: new THREE.Vector3(0.5, 0.7, 0.4) }, uSun: { value: new THREE.Color(1, 1, 1) }, uAmb: { value: new THREE.Color(1, 1, 1) }, uMurk: { value: 0 },
     uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uFogColor: { value: new THREE.Color() }, uFogDensity: { value: 0.0006 },
-    uDepth: { value: T.depth }, uDepthF: { value: T.depthFar }, tN: { value: T.near }, tF: { value: T.far }, tR: { value: rip }, tM: { value: black }, uMir: { value: 0 }, tW: { value: black }, uWk: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }
+    uFar: { value: 1 }, iA: isle.tA, iB: isle.tB, uDepth: { value: T.depth }, uDepthF: { value: T.depthFar }, tN: { value: T.near }, tF: { value: T.far }, tR: { value: rip }, tM: { value: black }, uMir: { value: 0 }, tW: { value: black }, uWk: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }
   };
   const mat = new THREE.ShaderMaterial({
     uniforms: U, transparent: true, defines: q === 'low' ? { LOW: 1 } : {},
-    vertexShader: `${COMMON} varying vec3 vP; varying float vC;
-      void main(){ vec4 w=modelMatrix*vec4(position,1.); float d=metres(w.xz), s=open(w.xz)*shoal(d)*(1.-smoothstep(300.,800.,length(w.xz-cameraPosition.xz))), y=0., m=.0001;
+    vertexShader: `${COMMON()} varying vec3 vP; varying float vC;
+      void main(){ vec4 w=modelMatrix*vec4(position,1.); float d=metres(w.xz), s=open(w.xz)*shoal(d)*(1.-smoothstep(300.,800.,length(w.xz-cameraPosition.xz)))*(1.-smoothstep(500.,900.,length(w.xz-vec2(-60.,40.)))), y=0., m=.0001;
         for(int i=0;i<4;i++){ float f=dot(K[i],w.xz)-uP[i], c=cos(f); y+=uA[i]*(c+uA[i]*length(K[i])*.5*cos(2.*f)); m+=uA[i]; }
         vC=y/m; w.y+=y*s; vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
-    fragmentShader: `${COMMON}
-      uniform float uTime,uFoam,uRip,uGlow,uFogDensity,uMurk,uMir; uniform vec2 uWind,uRes; uniform vec3 uSunDir,uSun,uAmb,uTop,uHor,uFogColor; uniform sampler2D tN,tF,tR,tM,tW; uniform float uWk;
+    fragmentShader: `${COMMON()}
+      uniform float uTime,uFoam,uRip,uGlow,uFogDensity,uMurk,uMir; uniform vec2 uWind,uRes; uniform vec3 uSunDir,uSun,uAmb,uTop,uHor,uFogColor; uniform sampler2D tN,tF,tR,tM,tW; uniform float uWk,uFar;
       varying vec3 vP; varying float vC;
       vec3 bedAt(vec2 p){ vec4 a=${v4(MAP.near)}, b=${v4(MAP.far)}; vec2 u=(p-a.xy)/a.zw; vec2 e=min(u,1.-u); float k=smoothstep(0.,.03,min(e.x*2.,e.y));
-        vec3 c=texture2D(tF,(p-b.xy)/b.zw).rgb; return k>0.?mix(c,texture2D(tN,u).rgb,k):c; }
+        float bw=bayW(p); vec3 c=vec3(0.); if(bw>0.) c=texture2D(tF,(p-b.xy)/b.zw).rgb; if(bw<1.) c=mix(mix(vec3(.50,.47,.34),vec3(.085,.130,.095),smoothstep(.44,.56,texture2D(tR,p*.0041).b*.5+texture2D(tR,p*.0137).b*.5)),c,bw); return k>0.?mix(c,texture2D(tN,u).rgb,k):c; }
       vec3 skyAt(vec3 r){ return mix(uHor,uTop,pow(smoothstep(0.,.55,max(r.y,0.)),.7)); }
       void main(){
         vec2 p=vP.xz; vec3 V=cameraPosition-vP; float dist=length(V); V/=dist;
@@ -116,14 +117,14 @@ export function createWater(T, q) {
         col=mix(col,vec3(.86,.90,.92)*light*.95,clamp(fo,0.,.94));
 
         col+=vec3(1.,.36,.09)*uGlow*exp(-depth*.5)*(1.-smoothstep(.4,7.,depth))*(.02+.20*pow(r1.b,2.))*(1.-smoothstep(48.,62.,p.x))*(1.-smoothstep(120.,260.,length(p-vec2(-20.,-20.))));
-        float f=1.-exp(-pow(dist*uFogDensity,2.)); f=max(f,smoothstep(1100.,2100.,dist));
+        float f=1.-exp(-pow(dist*uFogDensity,2.)); f=max(f,smoothstep(1100.*uFar,2100.*uFar,dist));
         gl_FragColor=vec4(mix(col,uFogColor,f),smoothstep(.0,.28,depth+fo*.1));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
   });
   // rings: dense in the bay, sparse at the horizon
-  const seg = q === 'low' ? 80 : q === 'ultra' ? 180 : 120, R = [0]; let r = 0, st = q === 'low' ? 3.6 : 2.5; while (r < 2400) { r += st; R.push(r); if (r > 130) st *= 1.13; }
+  const seg = q === 'low' ? 80 : q === 'ultra' ? 180 : 120, R = [0]; let r = 0, st = q === 'low' ? 3.6 : 2.5; while (r < 60000) { r += st; R.push(r); if (r > 130) st *= r > 900 ? 1.3 : 1.13; }
   const pos = [], idx = []; for (const o of R) for (let i = 0; i <= seg; i++) { const a = (i / seg) * Math.PI * 2; pos.push(Math.cos(a) * o - 60, 0, Math.sin(a) * o + 40); }
   for (let j = 0; j < R.length - 1; j++) for (let i = 0; i < seg; i++) { const a = j * (seg + 1) + i, b = a + seg + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx);

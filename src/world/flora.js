@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Bag, M, V, ID, rng } from './geo.js';
 import { height, trees } from './terrain.js';
+import { bayW } from './isledata.js';
 
 export const wind = { uWin: { value: 0 }, uSwayT: { value: 0 }, uSway: { value: 0.03 }, uDir: { value: new THREE.Vector2(0, -1) } };
 function leafMat(stiff) {
@@ -43,7 +44,7 @@ export function createFlora(scene, dens, village = [], clear = []) {
     ol[f].add(new THREE.CylinderGeometry(0.05, 0.1, 0.9, 6, 1, true).translate(0, 0.4, 0), ID, 0x7d6a55); for (let k = 0; k < (f ? 2 : 8); k++) { const a = k * 2.4, R = f ? 0.15 : 0.42 * Math.sqrt((k + 0.3) / 8); blob(ol[f], Math.cos(a) * R, 1.05 + (k % 3) * 0.16, Math.sin(a) * R, f ? 0.6 : 0.34, f ? 0.46 : 0.27, r, 0x59664a, 0xaeb894, f ? 0 : 1); }
     for (let k = 0; k < (f ? 3 : 11); k++) { const t = k / (f ? 3 : 11); blob(bo[f], Math.sin(k * 2.1) * 0.5, 0.25 + t * 1.75, (r() - 0.5) * 0.16, (f ? 0.4 : 0.2) + r() * 0.14, (f ? 0.34 : 0.19), r, k % 4 === 3 ? 0x3f5a2e : 0xa42a66, k % 4 === 3 ? 0x7c9a4e : 0xe86aa6, f ? 0 : 1); } }
   const geo = { p: g.p.map((b) => b.geo()), m: g.m.map((b) => b.geo()), b: [big.geo(), g.p[1].geo()], c: cy.map((b) => b.geo()), o: ol.map((b) => b.geo()), v: bo.map((b) => b.geo()) }, mat = { p: leafMat(0.05), m: leafMat(0.03) }; mat.b = mat.p; mat.c = leafMat(0.018); mat.o = mat.m; mat.v = mat.m; const cells = new Map(), C = 96;
-  const n = (trees.length / 4 * dens) | 0; for (let i = 0; i < n; i++) { const k = i * 4, x = trees[k] / 20 - 1000, z = trees[k + 1] / 20 - 1000; if (clear.some((c) => Math.hypot(c[0] - x, c[1] - z) < c[2])) continue; const key = Math.floor(x / C) + ',' + Math.floor(z / C); if (!cells.has(key)) cells.set(key, { p: [], m: [], b: [] }); cells.get(key)[trees[k + 3] >= 1000 ? 'p' : 'm'].push([x, z, trees[k + 2] / 200, (trees[k + 3] % 1000) / 999]); }
+  const n = (trees.length / 4 * dens) | 0; for (let i = 0; i < n; i++) { const k = i * 4, x = trees[k] / 20 - 1000, z = trees[k + 1] / 20 - 1000; if (bayW(x, z) < 1 && height(x, z) < 0.4) continue; if (clear.some((c) => Math.hypot(c[0] - x, c[1] - z) < c[2])) continue; const key = Math.floor(x / C) + ',' + Math.floor(z / C); if (!cells.has(key)) cells.set(key, { p: [], m: [], b: [] }); cells.get(key)[trees[k + 3] >= 1000 ? 'p' : 'm'].push([x, z, trees[k + 2] / 200, (trees[k + 3] % 1000) / 999]); }
   // the big pines on the quay and beside the ruins
   for (const [e, q, r0] of [[641, 214, 2.7], [633, 209, 2.4], [648, 221, 2.5], [624, 203, 2.2], [656, 227, 2.0], [549, 178, 2.7], [544, 169, 2.3], [557, 184, 1.9], [688, 262, 1.8], [779, 206, 1.7]]) { const x = -(e - 700) / 2, z = -(q - 150) / 2, key = Math.floor(x / C) + ',' + Math.floor(z / C); if (!cells.has(key)) cells.set(key, { p: [], m: [], b: [] }); cells.get(key).b.push([x, z, r0, (e % 10) / 10]); }
   for (const [k, x, z, s, t] of village) { const key = Math.floor(x / C) + ',' + Math.floor(z / C); if (!cells.has(key)) cells.set(key, { p: [], m: [], b: [] }); const c = cells.get(key); (c[k] = c[k] || []).push([x, z, s, t]); }
@@ -54,5 +55,5 @@ export function createFlora(scene, dens, village = [], clear = []) {
     // one bounding sphere per chunk so whole hillsides are culled when out of view
     im.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); im.castShadow = true; im.matrixAutoUpdate = false; scene.add(im); chunks.push({ im, lod: geo[kind], kind, s: im.boundingSphere });
   }
-  return { update(cam) { for (const k of chunks) { const d = cam.position.distanceTo(k.s.center) - k.s.radius, f = d > (k.kind === 'b' || k.kind === 'c' || k.kind === 'o' || k.kind === 'v' ? 130 : 48) ? 1 : 0; if (k.im.geometry !== k.lod[f]) k.im.geometry = k.lod[f]; k.im.castShadow = k.kind !== 'm' ? d < 260 : d < 60; } } };
+  return { wild: { p: geo.p[1], m: geo.m[1], mp: mat.p, mm: mat.m }, update(cam) { for (const k of chunks) { const d = cam.position.distanceTo(k.s.center) - k.s.radius, f = d > (k.kind === 'b' || k.kind === 'c' || k.kind === 'o' || k.kind === 'v' ? 130 : 48) ? 1 : 0; if (k.im.geometry !== k.lod[f]) k.im.geometry = k.lod[f]; k.im.castShadow = k.kind !== 'm' ? d < 260 : d < 60; } } };
 }

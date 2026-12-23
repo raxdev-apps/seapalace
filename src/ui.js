@@ -34,7 +34,7 @@ export function createUI(app) {
   /* a worker sees work and village; an owner also gets stock and storm duty */
   const DOCK = { work: ['hands', L('Work', 'Delo')], me: ['me', L('You', 'Ti')], story: ['bird', L('Story', 'Zgodba')], village: ['home', L('Village', 'Vas')], supplies: ['crate', L('Supplies', 'Zaloge')], storm: ['wind', L('Storm', 'Nevihta')], ledger: ['book', L('Ledger', 'Blagajna')] }; let dockKey = '';
   function dock() { const o = G().owner, k = o ? 'o' : 'w'; if (dockKey === k) return; dockKey = k; const L = o ? ['work', 'story', 'village', 'supplies', 'storm'] : ['work', 'me', 'story', 'village', 'ledger']; for (const m of [...memo.keys()]) if (m.startsWith('d-')) memo.delete(m); $('dock').style.gridTemplateColumns = `repeat(${L.length},1fr)`; $('dock').innerHTML = L.map((n) => `<button data-open="${n}">${icon(DOCK[n][0])}<span>${DOCK[n][1]}</span><small id="d-${n}"></small><i class="dot" id="dot-${n}" hidden></i></button>`).join(''); document.body.classList.toggle('owner', o); }
-  $('speed').innerHTML = `<button data-act="look" aria-label="Look out to sea">${icon('horizon')}</button>` + [[0, icon('pause')], [1, '1×'], [2, '2×'], [4, '4×']].map(([v, t]) => `<button data-speed="${v}" aria-label="${v ? v + ' times speed' : 'Pause'}">${t}</button>`).join('');
+  $('speed').innerHTML = `<button data-act="map" id="b-map" aria-label="${L('Whole island', 'Cel otok', 'Cili otok')}">${icon('map')}</button><button data-act="look" aria-label="Look out to sea">${icon('horizon')}</button>` + [[0, icon('pause')], [1, '1×'], [2, '2×'], [4, '4×']].map(([v, t]) => `<button data-speed="${v}" aria-label="${v ? v + ' times speed' : 'Pause'}">${t}</button>`).join('');
 
   /* ---------- panels ---------- */
   const tip = () => { const h = HINTS[open]; return h && !namigi[open] ? `<div class="tip">${icon('help')}<p>${T3(h[1])}<button data-act="guide:${h[0]}">${L('More in the guide', 'Več v navodilih', 'Više u uputama')}</button></p><button class="tx" data-act="namig:${open}" aria-label="${L('Got it', 'Razumem', 'Razumin')}">${icon('close')}</button></div>` : ''; };
@@ -218,6 +218,7 @@ export function createUI(app) {
     else if (k === 'shop') { hide(); app.shop(); return; }
     else if (k === 'bench') { app.startBench(); return; }
     else if (k === 'copybench') { const t = $('bench-t'); (navigator.clipboard ? navigator.clipboard.writeText(t.textContent) : Promise.reject()).then(() => toast('Result copied'), () => { const s = getSelection(), r = document.createRange(); t.style.userSelect = 'text'; t.style.webkitUserSelect = 'text'; r.selectNodeContents(t); s.removeAllRanges(); s.addRange(r); toast('Select and copy the text'); }); return; }
+    else if (k === 'map') { hide(); app.map(); sfx.tap(); return; } else if (k === 'kraj') { hide(); app.place(x); sfx.tap(); return; }
     else if (k === 'look') { hide(); app.look(); sfx.tap(); return; }
     else if (k === 'loan') { r = g.takeLoan(); if (r.ok) closeModal(); }
     else if (k === 'opt' || k === 'q') { app.setOpt(k === 'q' ? 'q' : x, k === 'q' ? x : !app.opts[x]); sfx.tap(); }
@@ -292,7 +293,12 @@ export function createUI(app) {
       const k = c + ic + ring; if (pins[id].k !== k) { pins[id].k = k; pins[id].el.className = 'pin ' + c; pins[id].el.innerHTML = `<span>${icon(ic)}</span>${ring ? `<i><svg viewBox="0 0 42 42"><circle cx="21" cy="21" r="19.500" pathLength="100" stroke-dasharray="${ring * 100} 100"/></svg></i>` : ''}`; }
     }
   }
-  function placePins(eng) { for (const id in pins) { const p = pins[id]; eng.project(id, P); if (P.on !== p.on) { p.on = P.on; p.el.style.display = P.on ? '' : 'none'; } if (P.on) p.el.style.transform = `translate3d(${P.x.toFixed(1)}px,${P.y.toFixed(1)}px,0)`; } }
+  /* the island from above: names of the places instead of the shop signs */
+  const KRAJI = { zaliv: ['home', L('The bay', 'Zaliv', 'Uvala')], jezera: ['wave', L('The lakes', 'Jezera', 'Jezera')], pomina: ['boat', 'Pomina'], jama: ['star', L('The cave', 'Jama', 'Špilja')], sobrica: ['boat', 'Sobrica'], saplunica: ['sun', 'Saplunica'] }, kraji = {}; let gore = null;
+  for (const [k, [ic, t]] of Object.entries(KRAJI)) { const b = document.createElement('button'); b.className = 'kraj'; b.dataset.act = 'kraj:' + k; b.innerHTML = `<span>${icon(ic)}${t}</span>`; b.style.display = 'none'; $('pins').append(b); kraji[k] = { el: b, on: false }; }
+  function placePins(eng) { const vis = eng.high(), A = eng.away(); if (gore !== A) { gore = A; $('b-map').innerHTML = icon(A ? 'home' : 'map'); $('b-map').setAttribute('aria-label', A ? L('Back to the bay', 'Nazaj v zaliv', 'Nazad u uvalu') : L('Whole island', 'Cel otok', 'Cili otok')); $('b-map').classList.toggle('back', A); document.body.classList.toggle('away', A); }
+    for (const k in kraji) { const p = kraji[k], q = eng.land.places[k]; let on = vis && (eng.cam.position.y > 260 || Math.hypot(q.x - eng.cam.position.x, q.z - eng.cam.position.z) < 2200); if (on) { eng.projectAt(q.x, q.y + Math.max(q.h, eng.dist() * 0.003), q.z, P); on = P.on; } if (on !== p.on) { p.on = on; p.el.style.display = on ? '' : 'none'; } if (on) p.el.style.transform = `translate3d(${P.x.toFixed(1)}px,${P.y.toFixed(1)}px,0)`; }
+    for (const id in pins) { const p = pins[id]; eng.project(id, P); if (vis) P.on = false; if (P.on !== p.on) { p.on = P.on; p.el.style.display = P.on ? '' : 'none'; } if (P.on) p.el.style.transform = `translate3d(${P.x.toFixed(1)}px,${P.y.toFixed(1)}px,0)`; } }
   const pops = Array.from({ length: 6 }, () => { const d = document.createElement('div'); d.className = 'pop'; $('fx').append(d); return d; }); let pi = 0; const pend = {};
   function income(id, v) { pend[id] = (pend[id] || 0) + v; }
   function flushPops(eng) { for (const id in pend) { eng.project(id, P); if (P.on) { const d = pops[pi++ % pops.length]; d.innerHTML = `<b>+${eur(pend[id])}</b>`; d.style.opacity = 1; d.style.transform = `translate3d(${P.x + 14}px,${P.y - 34}px,0)`; sfx.income(); } delete pend[id]; } }
