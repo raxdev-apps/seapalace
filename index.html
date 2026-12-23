@@ -14,7 +14,7 @@
 <!-- RAXDEV Cloud: one Google sign-in and cloud save for all apps. Must run before the game. -->
 <script src="/assets/rx-cloud/rx-cloud.js"></script>
 <script src="/assets/rx-cloud/rx-shop.js?v=1.1"></script>
-<script>if (window.RXCloud) RXCloud.init({ app: 'seapalace', compact: true, size: 40, lang: 'en', slot: '[data-rx-slot]', theme: 'dark', every: 60, keys: ['seapalace.save.v1', 'seapalace.save.v1.2', 'seapalace.rx'],
+<script>if (window.RXCloud) RXCloud.init({ app: 'seapalace', compact: true, size: 40, lang: 'en', slot: '[data-rx-slot]', theme: 'dark', every: 60, keys: ['seapalace.save.v1', 'seapalace.save.v1.2', 'seapalace.rx', 'seapalace.knjiga'],
   describe: function (s) { try { var d = JSON.parse(s['seapalace.save.v1'] || s['seapalace.save.v1.2']); return 'Year ' + (Math.floor(d.day / 120) + 1) + ', day ' + (d.day % 120 + 1) + ', €' + Math.round(d.cash).toLocaleString('en-GB'); } catch (e) { return ''; } } });</script>
 <style>@font-face{font-family:Marcellus;font-weight:400;font-display:swap;src:url(fonts/marcellus-400.woff2) format("woff2")}@font-face{font-family:Figtree;font-weight:500;font-display:swap;src:url(fonts/figtree-500.woff2) format("woff2")}@font-face{font-family:Figtree;font-weight:600;font-display:swap;src:url(fonts/figtree-600.woff2) format("woff2")}@font-face{font-family:Figtree;font-weight:700;font-display:swap;src:url(fonts/figtree-700.woff2) format("woff2")}:root{--ink:#0d2c3b;--glass:rgba(11,38,51,.8);--line:rgba(255,241,218,.17);--soft:rgba(255,241,218,.09);--txt:#f8efdf;--mute:#b9c9c9;--lamp:#ffbe62;--sea:#4fd3c0;--clay:#f0805c;--frost:#9fcdf0;
 --disp:Marcellus,Georgia,serif;--ui:Figtree,system-ui,sans-serif;--r:20px;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
@@ -123,6 +123,7 @@ b{font-weight:700}[hidden]{display:none!important}
 @media(max-height:500px) and (orientation:landscape){#hud{width:350px;padding:4px 8px 7px}.fc{margin-top:6px}.fc>span{min-height:38px}#dock button{padding:4px}#sheet{top:8px;bottom:8px;z-index:21}#title{padding-top:5vh}#title h1{font-size:60px}#dock{width:330px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 @media(max-width:480px){.cash{flex-direction:column;align-items:flex-start;justify-content:center;gap:0}.cash b{font-size:21px;line-height:1.1}.cash small{font-size:12px;line-height:1.2}}
+.dela{margin:0 0 14px;padding:12px 14px;border-radius:14px;background:var(--soft)}.dela div{display:flex;justify-content:space-between;font-weight:700}.dela i{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:9px 0 8px}.dela u{height:7px;border-radius:4px;background:var(--line)}.dela .on{background:#4fd3c0}.dela p{margin:0;font-size:14.5px}
 </style>
 </head>
 <body>
@@ -165,7 +166,7 @@ b{font-weight:700}[hidden]{display:none!important}
 <div id="modal" hidden></div>
 <section id="title"><div class="t-in"><h1 aria-label="SeaPalace"><i aria-hidden="true" style="--n:0">S</i><i aria-hidden="true" style="--n:1">e</i><i aria-hidden="true" style="--n:2">a</i><i aria-hidden="true" style="--n:3">P</i><i aria-hidden="true" style="--n:4">a</i><i aria-hidden="true" style="--n:5">l</i><i aria-hidden="true" style="--n:6">a</i><i aria-hidden="true" style="--n:7">c</i><i aria-hidden="true" style="--n:8">e</i></h1><div class="load"><i id="t-bar"></i></div><canvas id="t-ref" aria-hidden="true"></canvas><p id="t-line">Six months of sun, six months of storm.</p><div id="t-act"></div></div>
   <a class="by" href="https://raxdev-apps.github.io/" target="_blank" rel="noopener">by RAXDEV</a></section>
-<script>(function () { var l = null; try { l = localStorage.getItem('seapalace.lang'); } catch (e) {} if (!/^(hr|sl|en)$/.test(l)) l = 'sl'; document.documentElement.lang = l; document.getElementById('t-line').textContent = { hr: 'Šest miseci sunca, šest miseci nevere.', sl: 'Šest mesecev sonca, šest mesecev neviht.', en: 'Six months of sun, six months of storm.' }[l]; var s = document.createElement('script'); s.src = { hr: 'game.hr.js', sl: 'game.sl.js', en: 'game.js' }[l] + '?v=10740392'; document.body.appendChild(s); })();</script>
+<script>(function () { var l = null; try { l = localStorage.getItem('seapalace.lang'); } catch (e) {} if (!/^(hr|sl|en)$/.test(l)) l = 'sl'; document.documentElement.lang = l; document.getElementById('t-line').textContent = { hr: 'Šest miseci sunca, šest miseci nevere.', sl: 'Šest mesecev sonca, šest mesecev neviht.', en: 'Six months of sun, six months of storm.' }[l]; var s = document.createElement('script'); s.src = { hr: 'game.hr.js', sl: 'game.sl.js', en: 'game.js' }[l] + '?v=13b8498c'; document.body.appendChild(s); })();</script>
 <script>if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });</script>
 </body>
 </html>

@@ -4,7 +4,7 @@ import { naslov } from './naslov.js';
 import { Shift } from './shift.js';
 import { Sim, DEMAND, TICKS, DAY_SECONDS, hourOf, BIZ, MONTHS, JOBS, FISH, FISH_IDS } from './sim.js';
 import { createUI } from './ui.js';
-import { CAST, L, HEARD, SCENES as SCENES3 } from './story.js';
+import { CAST, L, HEARD, SCENES as SCENES3, FIRST } from './story.js';
 import { dnevnik } from './dnevnik.js';
 import { telefon } from './telefon.js';
 import { trgovina } from './rx.js';
@@ -18,7 +18,7 @@ const load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch 
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: play on without saving */ } };
 
 const app = {
-  version: '1.11.0', ultra: () => (moc === null ? (moc = zmoreUltra()) : moc), lang: LANG, music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
+  version: '1.13.1', ultra: () => (moc === null ? (moc = zmoreUltra()) : moc), lang: LANG, music: musicState, mode: 'title', speed: 1, last: 1, held: false, modal: false,
   opts: Object.assign({ sound: true, music: true, song: 'theme', hold: true, q: guessQuality() }, load(OPT) || {}),
   bench: null, startBench, sim: null, look: () => eng.lookOut(), unlock, setSpeed, setOpt, newGame, play, pickNew: true, choose: (...a) => choose(...a), startShift: (k, b) => startShift(k, b), sceneDone, look3: (k) => lookAt(k), endShift: (e) => endShift(e), island: (w) => island(w), canWork3: () => canWork3(), canScene3: (sc) => canScene3(sc), scene3: () => scene3(), leave: () => { ui.who(null); eng.home(); }, shift: null, ask: 0, onPanel, onModal
 };
@@ -41,13 +41,15 @@ function setOpt(k, v) { app.opts[k] = v; store(OPT, app.opts); if (k === 'sound'
 function onPanel(id) { app.held = !!id && app.opts.hold; if (id) { ui.who(null); if (id === 'me' && eng.life.P.find('me') >= 0) eng.followPerson('me'); else eng.focus(id, true); } else if (app.mode === 'play' && !app.shift) eng.home(); }
 /* the first choice of the game: who you are */
 function pick(fresh) { app.mode = 'pick'; app.pickNew = fresh; app.pick = 'f'; ui.pickScreen(); eng.stageView(); }
-function choose(g, name) { if (app.pickNew) { app.sim = new Sim(); wire(); } const m = app.sim.s.me; m.g = g; m.name = name; play(false); if (app.pickNew) ui.toast(`Welcome to the bay, ${name}`, 'good'); }
+function choose(g, name) { if (app.pickNew) { app.sim = new Sim(); wire(); } const m = app.sim.s.me; m.g = g; m.name = name; play(false); if (app.pickNew) { if (document.documentElement.dataset.no3 !== '1' && !app.frozen) { island(0, null, 1); return; } ui.toast(`Welcome to the bay, ${name}`, 'good'); } }
+/* a new player lands on the island: catamaran, pier, free bike, first diamond, a job */
+const firstDay = () => ({ ladja: FIRST.ship, arrive: ui.parcel(SCENES3[0]), kolo: ui.parcel(FIRST.bike), delo: ui.parcel(FIRST.job), poklic: FIRST.job.opt.map((o) => o.job) });
 /* a shift the player works by hand: the clock slows down to the length of the shift */
 function startShift(kind, bias) {
   const g = app.sim, duty = kind === 'storm', sea = kind === 'sea', sos = kind === 'rescue', j = duty ? 'storm' : sos ? 'rescue' : sea ? 'fisher' : g.s.me.job; if ((duty ? !g.wild : sos ? !g.s.sos : sea ? false : !g.working) || app.shift || !eng.life.PLACES[sos ? 'fisher' : j] || !eng.life.PLACES[sos ? 'fisher' : j].spots.length) return; app.ask = 0; ui.hide(); ui.who(null); if (!app.speed) setSpeed(1);
   g.live = true; const J = duty ? { to: Math.min(21, g.hour + 5), tip: 0 } : sos ? { to: Math.min(20, g.hour + 2), tip: 0 } : sea ? { to: Math.min(28, g.hour + 3.5), tip: 0 } : JOBS[j]; let b = 0; while (b < TICKS && hourOf(b / TICKS) < J.to) b++; const sh = app.shift = new Shift(j, eng.life.PLACES[sos ? 'fisher' : j], sos ? { len: 27, level: 3, energy: g.s.me.energy, heat: 1, busy: 1, tip: 0 } : duty ? { len: g.weather === 'storm' ? 46 : 32, level: 2, energy: g.s.me.energy, heat: 1, busy: g.weather === 'storm' ? 1.15 : 0.85, tip: 0 } : { level: g.skill(j), energy: g.s.me.energy, heat: g.heat(), busy: j === 'fisher' ? 1 : J.tip ? 0.7 + Math.min(1.2, g.tipsOf(j) / J.tip) * 0.4 : 0.9, tip: j === 'fisher' ? 0 : g.tipsOf(j) * 0.085 }); sh.sea = sea; sh.bias = bias; sh.a = g.s.tick; sh.b = Math.max(b, sh.a + 1); sh.day = g.s.day; document.body.classList.add('onshift'); eng.workView(sos ? 'fisher' : j); ui.shiftStart(sh); sfx.build();
 }
-function endShift(early) { const sh = app.shift, g = app.sim; if (!sh) return; const r = sh.result(); if (early) r.quality *= Math.min(1, sh.t / sh.o.len); app.shift = null; g.live = false; document.body.classList.remove('onshift'); if (!early) mrx(sh.sea ? 40 : sh.job === 'storm' || sh.job === 'rescue' ? 60 : 40 * (0.4 + 0.6 * Math.max(0, Math.min(1, r.quality)))); if (sh.job === 'storm') { const d = g.finishDuty(r); eng.home(); ui.dutyDone(r, d); save(); return; } if (sh.job === 'rescue') { const d = g.finishRescue(r); eng.home(); ui.rescueDone(r, d); save(); return; } if (sh.sea) { const d = g.finishSea(r, sh.bias); eng.home(); ui.seaDone(r, d); save(); return; } const pay = g.finishWork(r); eng.home(); ui.shiftDone(sh, r, pay); save(); }
+function endShift(early) { const sh = app.shift, g = app.sim; if (!sh) return; const r = sh.result(); if (early) r.quality *= Math.min(1, sh.t / sh.o.len); app.shift = null; g.live = false; document.body.classList.remove('onshift'); if (!early) { if (sh.sea) mrx(40); else if (sh.job === 'storm' || sh.job === 'rescue') mrx(60); else mrxDelo(r.quality); } if (sh.job === 'storm') { const d = g.finishDuty(r); eng.home(); ui.dutyDone(r, d); save(); return; } if (sh.job === 'rescue') { const d = g.finishRescue(r); eng.home(); ui.rescueDone(r, d); save(); return; } if (sh.sea) { const d = g.finishSea(r, sh.bias); eng.home(); ui.seaDone(r, d); save(); return; } const pay = g.finishWork(r); eng.home(); ui.shiftDone(sh, r, pay); save(); }
 function shiftStep(dt) {
   const sh = app.shift, g = app.sim; sh.update(dt); const want = Math.min(sh.b, sh.a + (sh.b - sh.a) * sh.t / sh.o.len); while (g.s.tick < want && g.s.day === sh.day && g.s.tick < TICKS - 1) g.tickOnce();
   for (const e of sh.events.splice(0)) { if (e.k === 'paid') { sfx.coin(); ui.spotPop(e.i, e.v ? '+' + eur2(e.v) : sh.job === 'fisher' ? L('Got it!', 'Je!', 'Evo je!') : sh.job === 'storm' || sh.job === 'rescue' || sh.job === 'dock' ? L('Tied', 'Privezano') : 'Done'); } else if (e.k === 'tap') sfx.tap(); else if (e.k === 'lost' || e.k === 'mistake') { sfx.no(); ui.spotPop(e.i, e.k === 'mistake' ? 'Dropped it' : sh.job === 'cook' ? L('Burnt', 'Zažgano') : sh.job === 'fisher' ? L('Got away', 'Ušla je') : sh.job === 'storm' ? L('Torn loose', 'Odtrgano') : L('Left', 'Odšli'), 'bad'); } else if (e.k === 'early') ui.spotPop(e.i, 'Not yet', 'bad'); }
@@ -58,10 +60,10 @@ function canWork3() { const g = app.sim, j = g.s.me.job, J = JOBS[j]; return /^(
 /* a scene can be played where it happens; storms, the first day and scenes that start work stay in the bay */
 function canScene3(sc) { const g = app.sim; return app.mode === 'play' && !g.wild && g.s.day > 0 && !/^(home|light|lamp|great)$/.test(sc.id) && !(sc.opt || []).some((o) => o.fx && o.fx.do) && !(sc.fx && sc.fx.do) && !(document.documentElement.dataset.no3 === '1'); }
 function scene3() { if (app.sim.wild) return; const p = ui.sceneAway(); if (p) island(0, p); }
-function island(work, scena) {
+function island(work, scena, prvi) {
   const g = app.sim, s = g.s, m = s.me; if (app.mode !== 'play' || app.shift || app.bench || (work && !canWork3())) return; if (g.wild) { sfx.no(); ui.toast(L('Not in this wind. The island waits for a calm day.', 'Ne v tem vetru. Otok počaka na miren dan.', 'Ne po ovon vitru. Otok čeka bonacu.'), 'bad'); return; }
-  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7), jb = /^(fisher|dock|waiter)$/.test(m.job) ? m.job : 'bikes'; s.most = { id, day: s.day, work: work ? 1 : 0, ...(scena ? { scena: scena.id } : {}) }; app.ask = 0; save();
-  store(OUT, { v: 1, id, at: Date.now(), work: work ? 1 : 0, scena: scena || null, job: jb, nal: s.today.errand ? [s.today.errand] : [], ribe: Object.fromEntries(FISH_IDS.map((k) => [k, FISH[k].w[g.month]])), lang: document.documentElement.lang, g: m.g, name: m.name, cash: Math.round(s.cash), day: s.day, month: g.month, hour: g.hour, wx: g.weather, energy: m.energy, q: app.opts.q, sound: app.opts.sound, shift: { level: g.skill(jb), energy: m.energy, heat: g.heat(), busy: 0.7 + Math.min(1.2, g.tipsOf(jb) / Math.max(1, JOBS[jb].tip)) * 0.4, tip: g.tipsOf(jb) * 0.085 } }); try { localStorage.removeItem(BACK); } catch (e) { /* private mode */ }
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7), jb = /^(fisher|dock|waiter)$/.test(m.job) ? m.job : 'bikes'; s.most = { id, day: s.day, work: work ? 1 : 0, ...(scena ? { scena: scena.id } : {}), ...(prvi ? { prihod: 1 } : {}) }; app.ask = 0; save();
+  store(OUT, { v: 1, id, at: Date.now(), work: work ? 1 : 0, scena: scena || null, prihod: prvi ? firstDay() : null, job: jb, nal: s.today.errand ? [s.today.errand] : [], ribe: Object.fromEntries(FISH_IDS.map((k) => [k, FISH[k].w[g.month]])), lang: document.documentElement.lang, g: m.g, name: m.name, cash: Math.round(s.cash), day: s.day, month: g.month, hour: g.hour, wx: g.weather, energy: m.energy, q: app.opts.q, sound: app.opts.sound, shift: { level: g.skill(jb), energy: m.energy, heat: g.heat(), busy: 0.7 + Math.min(1.2, g.tipsOf(jb) / Math.max(1, JOBS[jb].tip)) * 0.4, tip: g.tipsOf(jb) * 0.085 } }); try { localStorage.removeItem(BACK); } catch (e) { /* private mode */ }
   document.getElementById('title').hidden = true;
   if (window.SP_BAY) { openFrame(''); return; }   // private test page: the island opens over the bay
   location.href = 'voznja/';
@@ -74,16 +76,17 @@ function islandBack() {
   const g = app.sim, s = g.s, b = load(BACK), w = s.most; try { localStorage.removeItem(BACK); localStorage.removeItem(OUT); } catch (e) { /* private mode */ } if (!w) return; delete s.most; if (!b || b.id !== w.id || s.day !== w.day) { save(); return; }
   if (b.km >= 0.3) { g.cheer(6, 'island'); ui.toast(`${L('The island did you good', 'Otok ti je dobro del', 'Otok ti je legâ')}: ${b.km.toFixed(1).replace('.', LANG === 'en' ? '.' : ',')} km`, 'good'); }
   const r = b.res; if (w.work && r && /^(bikes|dock|waiter)$/.test(g.s.me.job) && g.working) { const jb = g.s.me.job; const n = (v, hi) => Math.max(0, Math.min(hi, +v || 0)), res = { served: Math.round(n(r.served, 60)), lost: Math.round(n(r.lost, 60)), tips: Math.round(n(r.tips, 160)), quality: n(r.quality, 1), energy: n(r.energy, 100) }; g.live = true; while (g.hour < JOBS[jb].to && s.tick < TICKS - 1 && s.day === w.day) g.tickOnce(); g.live = false; const pay = g.finishWork(res); ui.shiftDone({ job: jb }, res, pay); }
-  if (w.work && r) mrx(45); if (b.ribe && b.ribe.n > 0) { mrx(50); rx.steje('ribe', Math.min(25, b.ribe.n | 0)); } if (b.nal && b.nal.k) { mrx(60 + 60 * Math.max(0, Math.min(1, +b.nal.q || 0))); if (b.nal.k === 'kolo') rx.steje('kolo'); }
+  if (w.work && r) mrxDelo(r.quality); if (b.ribe && b.ribe.n > 0) { if (b.ribe.izm && w.work) mrxDelo(b.ribe.q); else mrx(50); rx.steje('ribe', Math.min(25, b.ribe.n | 0)); } if (b.nal && b.nal.k) { mrx(60 + 60 * Math.max(0, Math.min(1, +b.nal.q || 0))); if (b.nal.k === 'kolo') rx.steje('kolo'); }
   const f = b.ribe; if (f && f.ulov) { const n = Math.max(0, Math.min(25, +f.n || 0)), q = Math.max(0, Math.min(1, +f.q || 0)), list = FISH_IDS.flatMap((k) => Array(Math.max(0, Math.min(25, f.ulov[k] | 0))).fill(k));
     if (f.izm && w.work && g.s.me.job === 'fisher' && g.working) { const res = { served: Math.round(n * 2.2), lost: Math.max(0, Math.min(30, f.usle | 0)), tips: 0, quality: q, energy: Math.max(8, Math.min(40, +f.e || 20)) }; g.live = true; while (g.hour < JOBS.fisher.to && s.tick < TICKS - 1 && s.day === w.day) g.tickOnce(); g.live = false; const pay = g.finishWork(res, list); ui.shiftDone({ job: 'fisher' }, res, pay); }
     else if (!f.izm) { const got = g.seaTrip(n, q, list); if (got) ui.toast(`${L('In your crates', 'V tvojih kašetah', 'U tvojin kašetama')}: ${Object.entries(got).map(([k, v]) => `${FISH[k].name.toLowerCase()} ${v}`).join(', ')}`, 'good'); } }
   if (b.nal && b.nal.k) { const p = g.errand(b.nal.k, b.nal.q); if (p) ui.toast(`${L('Errand done', 'Naloga opravljena', 'Zadatak odrađen')}: +${LANG === 'en' ? '€' + p : p + ' €'}`, 'good'); }
+  if (b.prihod && w.prihod) { const p = b.prihod, a = SCENES3[0], o = a.opt[p.i]; if (o && !s.story.seen.includes(a.id)) sceneDone(a, o.fx); if (/^(bikes|waiter|dock)$/.test(p.delo) && !s.me.job) { g.takeJob(p.delo); ui.toast(`${L('Your job', 'Tvoje delo', 'Tvoj posal')}: ${JOBS[p.delo].name}`, 'good'); } }
   if (b.scena && w.scena === b.scena.id && !s.story.seen.includes(w.scena)) { const sc = SCENES3.find((q) => q.id === w.scena), o = sc && sc.opt ? sc.opt[b.scena.i] : null; if (sc && (!sc.opt || o)) { const c = o && o.fx && o.fx.cash < 0 ? -o.fx.cash : 0; if (s.cash >= c) sceneDone(sc, o ? o.fx : sc.fx); } }
   save(); ui.hud();
 }
 const eur2 = (v) => '€' + (v % 1 ? v.toFixed(2) : v);
-let rx = null; const mrx = (n) => { const d = rx && rx.zasluzi(n); if (d) ui.toast(`+${d} mRX`, 'good'); };
+let rx = null; const mrxDelo = (q) => { const d = rx && rx.delo(q); if (d) ui.toast(`+${d} mRX`, 'good'); }; const mrx = (n) => { const d = rx && rx.zasluzi(n); if (d) ui.toast(`+${d} mRX`, 'good'); };
 const RIGHT_NOW = (g) => { const m = g.s.me, J = JOBS[m.job]; return J && g.working && g.hour >= J.from - 0.4 && g.hour < J.to - 1.5; };
 /* snatches of talk from people near the camera */
 function hear() {
@@ -104,6 +107,7 @@ const dn = dnevnik('zaliv', app.version); let tel = null;
 const nullTest = () => { app.away = false; dn.tiho = false; dn.beri(); };
 function testRun(k) {
   if (k === 'zaliv') { document.getElementById('title').hidden = true; startBench(); return; }
+  if (k === 'prihod') try { localStorage.setItem('seapalace.prihod.test', JSON.stringify(firstDay())); } catch (e) { /* zasebno okno */ }
   if (window.SP_BAY) { dn.tiho = true; openFrame('#t-' + k); return; } location.href = 'voznja/#t-' + k;
 }
 /* speed test: five 6-second flights through the hardest scenes */

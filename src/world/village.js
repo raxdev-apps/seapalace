@@ -7,7 +7,7 @@ export { SC };
 const toG = (e, s) => [-(e - 700) / 2, -(s - 150) / 2];
 const PICK = { // game business -> real plot
   konoba: { at: [628, 234], h: 6.2, awning: [0xc8553d, 0xf4ead8], shutter: 0x3f7a63, floors: 2, stone: 1 },
-  bikes: { at: [772, 196], h: 3.2, awning: [0x2f7fa8, 0xf4ead8], shutter: 0x3f7391, floors: 1 },
+  bikes: { at: [772, 196], h: 3.2, awning: [0x2f9a4e, 0xf7f7f0], shutter: 0x2f7d47, floors: 1 },
   bakery: { at: [821, 173], h: 6, shutter: 0x9a6a42, floors: 2 },
   boats: { at: [896, 150], h: 3.1, shutter: 0x365f9a, floors: 1 },
   workshop: { at: [734, 263], h: 3.4, shutter: 0x6b5140, floors: 1, stone: 1 },

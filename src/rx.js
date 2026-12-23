@@ -1,10 +1,9 @@
 /* Trgovina RX. Pravila RAXDEV: mRX je denar te igre, RX in diamanti so v skupni denarnici (RAXDEV_BRIDGE).
    Nakup opravi skupni /assets/rx-cloud/rx-shop.js (RXShop), enako za vse igre. Cene so v bazi (rx_shop_items), tu so samo za prikaz. */
 import { L } from './story.js';
-import { RXK, kupljeno, imam, BARVE } from './lastnina.js';
+import { RXK, NA_URO, kupljeno, imam, BARVE } from './lastnina.js';
 const NAROCI = 'https://raxdev-apps.github.io/#kontakt', prazna = { owned: () => false, buy: async () => 'error', refresh: async () => false, prices: async () => ({}), onChange() {} };
 const beri = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, pisi = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }, spi = (ms) => new Promise((r) => setTimeout(r, ms)), X = window.RXShop && window.RXShop.app ? window.RXShop : null, T = X ? X.app('seapalace') : prazna, seja = () => !!(X && X.signedIn());
-const NA_URO = 3000;   // več mRX na uro igra ne da
 export const STVARI = [
   { k: 'barve', rx: 5, n: L('Colours for boat and shirt', 'Barve barke in majice', 'Boje barke i majice'), d: L('Five colours, change them any time.', 'Pet barv, menjaš jih kadar koli.', 'Pet boja, minjaš ih kad oćeš.') },
   { k: 'vrvica', g: 3, n: L('Stronger line', 'Močnejša vrvica', 'Jača tunja'), d: L('Tension rises a third slower when you fish in 3D.', 'Pri ribolovu v 3D napetost raste tretjino počasneje.', 'Kad loviš u 3D, tunja se trećinu sporije nateže.'), s: 'ribe', c: 100, u: L('fish caught in 3D', 'ujetih rib v 3D', 'ulovljenih riba u 3D') },
@@ -16,6 +15,8 @@ export function trgovina({ modal, zapri, toast, sim, reza, naReza }) {
   const R = Object.assign({ v: 1, mrx: 0, st: {}, od: {} }, beri(RXK)); let dela = false, obv = '', okno = false; const zapisi = () => pisi(RXK, R), cel = (n) => Math.floor(n).toLocaleString(L('en-GB', 'sl-SI', 'hr-HR'));
   /* ---- zaslužek ---- */
   function zasluzi(n) { n = Math.round(n); const h = Math.floor(Date.now() / 36e5); if (!R.ura || R.ura[0] !== h) R.ura = [h, 0]; n = Math.max(0, Math.min(n, NA_URO - R.ura[1])); if (!n) return 0; R.ura[1] += n; R.mrx += n; zapisi(); return n; }
+  /* delo, ne obisk: prve tri ročne izmene pravega dneva so vredne do 200 mRX, vse tri skupaj še 200 */
+  function delo(q, malo = 40) { q = Math.max(0, Math.min(1, +q || 0)); if (q < 0.1) return 0; const d = new Date(), t = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; if (!R.delo || R.delo.dan !== t) R.delo = { dan: t, n: 0 }; if (R.delo.n >= 3) return zasluzi(malo * (0.4 + 0.6 * q)); R.delo.n++; const x = zasluzi(Math.min(200, 80 + 150 * q)), y = R.delo.n === 3 ? zasluzi(200) : 0; zapisi(); if (y) toast(L('All three shifts today', 'Vse tri izmene dneva', 'Sve tri smjene dana'), 'good'); return x + y; }
   function steje(k, n = 1) { R.st[k] = (R.st[k] || 0) + n; preveri(); }
   function preveri() { const s = sim(); if (s && s.me.g) { if (s.story && s.story.over) R.st.konec = 1; const p = s.day >= 180 ? 2 + Math.floor((s.day - 180) / 120) : s.day >= 60 ? 1 : 0; R.st.poletja = Math.max(R.st.poletja || 0, p); } for (const q of STVARI) if (q.s && !R.od[q.k] && (R.st[q.s] || 0) >= q.c) { R.od[q.k] = 1; if (!kupljeno(q.k)) toast(`${L('Earned', 'Zasluženo', 'Zasluženo')}: ${q.n}`, 'good'); } zapisi(); }
   /* ---- okno ---- */
@@ -52,5 +53,5 @@ export function trgovina({ modal, zapri, toast, sim, reza, naReza }) {
     }
   }, true);
   T.onChange(() => { if (okno && !dela) risi(); }); preveri();
-  return { odpri, zasluzi, steje, preveri };
+  return { odpri, zasluzi, delo, steje, preveri };
 }
