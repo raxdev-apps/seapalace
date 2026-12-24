@@ -8,8 +8,11 @@ export const kupljeno = (k) => { const c = beri(KUP), s = seja(); return !!(c &&
 export const zasluzeno = (k) => { const r = beri(RXK); return !!(r && r.od && r.od[k]); };
 export const imam = (k) => kupljeno(k) || zasluzeno(k);
 export const izbira = () => { const r = beri(RXK) || {}; return { barva: imam('barve') ? r.barva || 0 : 0, barka: imam('barka') && r.barka !== 0 }; };
-export const NA_URO = 3000;   // več mRX na uro igra ne da, zaliv in otok skupaj
-export function zasluziMrx(n) { const R = Object.assign({ v: 1, mrx: 0, st: {}, od: {} }, beri(RXK)), h = Math.floor(Date.now() / 36e5); if (!R.ura || R.ura[0] !== h) R.ura = [h, 0]; n = Math.max(0, Math.min(Math.round(n), NA_URO - R.ura[1])); if (!n) return 0; R.ura[1] += n; R.mrx += n; try { localStorage.setItem(RXK, JSON.stringify(R)); } catch (e) { return 0; } return n; }
+export const NA_URO = 3000, NA_DAN = 20000;   // RXplaneconomy 2027: največ 20.000 mRX na dan
+/* koliko mRX se danes in to uro še sme prišteti */
+export function prostor(R) { const h = Math.floor(Date.now() / 36e5), d = new Date().toLocaleDateString('sv'); if (!R.ura || R.ura[0] !== h) R.ura = [h, 0]; if (!R.dan || R.dan[0] !== d) R.dan = [d, 0]; return Math.max(0, Math.min(NA_URO - R.ura[1], NA_DAN - R.dan[1])); }
+//   // več mRX na uro igra ne da, zaliv in otok skupaj
+export function zasluziMrx(n) { const R = Object.assign({ v: 1, mrx: 0, st: {}, od: {} }, beri(RXK)); n = Math.max(0, Math.min(Math.round(n), prostor(R))); if (!n) return 0; R.ura[1] += n; R.dan[1] += n; R.mrx += n; try { localStorage.setItem(RXK, JSON.stringify(R)); } catch (e) { return 0; } return n; }
 /* Najem vozil na otoku: prvi dan prvega obiska je vse brezplačno, potem velja najem do polnoči. Navadno kolo je vedno zastonj, da nihče ne obtiči. */
 export const NAJEM = { kolo: 0, ekolo: 50, skuter: 100, kvad: 150, eavto: 200 };
 const danes = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }, zapis = () => Object.assign({ v: 1, mrx: 0, st: {}, od: {} }, beri(RXK)), pisiRx = (R) => { try { localStorage.setItem(RXK, JSON.stringify(R)); return true; } catch (e) { return false; } };
