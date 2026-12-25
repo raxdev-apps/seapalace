@@ -24,6 +24,7 @@ wr('index.html', page(`<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preload" href="fonts/marcellus-400.woff2" as="font" type="font/woff2" crossorigin>
 <!-- RAXDEV Cloud: one Google sign-in and cloud save for all apps. Must run before the game. -->
+<script src="/assets/rx-cloud/rx-znaki.js" data-dom defer></script>
 <script src="/assets/rx-cloud/rx-cloud.js"></script>
 <script src="/assets/rx-cloud/rx-shop.js?v=1.2"></script>
 <script>if (window.RXCloud) RXCloud.init({ app: 'seapalace', compact: true, size: 40, lang: 'en', slot: '[data-rx-slot]', theme: 'dark', every: 60, keys: ['seapalace.save.v1', 'seapalace.save.v1.2', 'seapalace.rx', 'seapalace.knjiga'],

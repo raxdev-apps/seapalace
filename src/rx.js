@@ -21,7 +21,7 @@ export function trgovina({ modal, zapri, toast, sim, reza, naReza }) {
   function preveri() { const s = sim(); if (s && s.me.g) { if (s.story && s.story.over) R.st.konec = 1; const p = s.day >= 180 ? 2 + Math.floor((s.day - 180) / 120) : s.day >= 60 ? 1 : 0; R.st.poletja = Math.max(R.st.poletja || 0, p); } for (const q of STVARI) if (q.s && !R.od[q.k] && (R.st[q.s] || 0) >= q.c) { R.od[q.k] = 1; if (!kupljeno(q.k)) toast(`${L('Earned', 'Zasluženo', 'Zasluženo')}: ${q.n}`, 'good'); } zapisi(); }
   /* ---- okno ---- */
   const gumb = (t, a, ok = true, c = '') => `<button class="btn ${ok ? c : 'off'}" data-trg="${a}" ${ok ? '' : 'disabled'}>${t}</button>`, cena = (q) => (q.rx ? `${q.rx} RX` : `${q.g} 💎`);
-  function stanje() { const s = X && X.balance(); return `<div class="kv"><span>mRX · RX · 💎</span><b>${cel(R.mrx)} · ${s ? cel(s.rx) : '…'} · ${s ? cel(s.gems) : '…'}</b></div>`; }
+  function stanje() { const s = X && X.balance(); return `<div class="kv"><span>${L('Balance', 'Stanje', 'Stanje')}</span><b>${cel(R.mrx)} mRX &nbsp; ${s ? cel(s.rx) : '…'} RX &nbsp; ${s ? cel(s.gems) : '…'} 💎</b></div>`; }
   const prijava = () => `<div class="sec"><p>${L('Purchases are saved to your Google account and stay yours for good, on every device. Sign in first.', 'Nakupi se shranijo v tvoj Google račun in ostanejo tvoji za vedno, na vseh napravah. Najprej se prijavi.', 'Kupnje se spremaju u tvoj Google račun i ostaju tvoje zauvik, na svakon uređaju. Prvo se prijavi.')}</p>${gumb(L('Sign in with Google', 'Prijava z Google', 'Prijava s Googleon'), 'prijava')}</div>`;
   function risi() {
     okno = true; const u = !!seja(), pr = !!(X && X.ready()), iz = beri(RXK) || {};
